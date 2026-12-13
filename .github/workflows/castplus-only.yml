@@ -1,0 +1,147 @@
+name: Build CastPlus Only
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/castplus-only.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout upstream
+        uses: actions/checkout@v4
+        with:
+          repository: weekdayjast/MiracastReceiver
+          ref: v1.2.15
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platforms;android-36" \
+            "build-tools;34.0.0" \
+            "ndk;27.0.12077973" \
+            "cmake;3.22.1"
+
+      - name: Patch CastPlus receiver
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("MiracastReceiver")
+          src = root / "app/src/main/java/top/jast/miracastreceiver"
+          p = src / "service/CastReceiverService.kt"
+          s = p.read_text()
+
+          def rewrite(text, header, body):
+              pattern = (
+                  r"(?ms)^    " + re.escape(header)
+                  + r" \{\n.*?^    \}"
+              )
+              result, count = re.subn(
+                  pattern,
+                  lambda m: "    " + header + " {\n"
+                  + body + "\n    }",
+                  text
+              )
+              assert count == 1, header
+              return result
+
+          s = rewrite(s, "private fun initReceivers()", """
+              if (initialized) return
+              castPlusReceiver = top.jast.miracastreceiver.castplus.CastPlusReceiver(this) {}
+              initialized = true
+          """)
+
+          s = rewrite(s, "private fun startAllServices()", """
+              servicesStarted = true
+              ReceiverStatus.miracast = ReceiverStatus.Miracast.UNSUPPORTED
+              ReceiverStatus.service = ReceiverStatus.Service.RUNNING
+              updateCastPlus()
+              Timber.i("Cast+ only: Wi-Fi Direct disabled")
+          """)
+
+          s = rewrite(s, "private fun shutdownMiracast()", """
+              stopping = true
+          """)
+
+          s = rewrite(s, "override fun onDestroy()", """
+              stopping = true
+              AppSettings.unobserve(this, nameListener)
+              ReceiverStatus.service = ReceiverStatus.Service.STOPPED
+              networkWaitRunnable?.let { mainHandler.removeCallbacks(it) }
+              if (initialized) castPlusReceiver.stop()
+              super.onDestroy()
+          """)
+
+          s = rewrite(s,
+              "private val nameListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->".removesuffix(" { _, key ->"),
+              ""
+          ) if False else s
+
+          s, count = re.subn(
+              r"(?ms)^    private val nameListener = SharedPreferences\.OnSharedPreferenceChangeListener \{.*?^    \}",
+              """    private val nameListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                  if (key == AppSettings.KEY_RECEIVER_NAME && initialized && !stopping) {
+                      castPlusReceiver.updateDisplayName(DeviceInfoProvider(this).getDeviceName())
+                  }
+              }""", s)
+          assert count == 1
+
+          old = "runCatching { wifiDirectManager.start() }"
+          assert old in s
+          s = s.replace(old, 'Timber.i("P2P retry skipped")')
+          p.write_text(s)
+
+          p = src / "ui/MainActivity.kt"
+          s = p.read_text()
+          s = rewrite(s, "private fun startAdvertising()", """
+              Timber.i("Miracast advertisement disabled")
+          """)
+          p.write_text(s)
+
+          p = src / "util/AppSettings.kt"
+          s = p.read_text()
+          s = s.replace(
+              "getBoolean(KEY_AUTO_START_ON_BOOT, true)",
+              "getBoolean(KEY_AUTO_START_ON_BOOT, false)"
+          )
+          p.write_text(s)
+
+          p = root / "gradle.properties"
+          s = p.read_text()
+          s = re.sub(r"(?m)^org\.gradle\.java\.home=.*\n?", "", s)
+          p.write_text(s)
+
+          print("Cast+ only patch applied successfully")
+          PY
+
+          git diff
+
+      - name: Build APK
+        working-directory: MiracastReceiver
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CastPlus-Only
+          path: MiracastReceiver/app/build/outputs/apk/debug/*universal*.apk
+          if-no-files-found: error
