@@ -7,7 +7,7 @@ on:
       - '.github/workflows/castplus-only.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -144,3 +144,17 @@ jobs:
           name: CastPlus-Only
           path: MiracastReceiver/app/build/outputs/apk/debug/*universal*.apk
           if-no-files-found: error
+          
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp MiracastReceiver/app/build/outputs/apk/debug/*universal*.apk CastPlus-Only.apk
+
+          gh release create "castplus-v1.2.15-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" \
+            CastPlus-Only.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "CastPlus Only - Build ${GITHUB_RUN_NUMBER}" \
+            --notes "Experimental build with Miracast and Wi-Fi Direct disabled." \
+            --prerelease
