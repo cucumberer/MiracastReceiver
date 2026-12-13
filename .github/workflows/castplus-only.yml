@@ -134,6 +134,26 @@ jobs:
 
           git diff
 
+      - name: Enable P2P network interfaces
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          p = Path(
+              "MiracastReceiver/app/src/main/java/"
+              "top/jast/miracastreceiver/utils/NetworkUtils.kt"
+          )
+
+          s = p.read_text()
+          assert '"p2p", "dummy"' in s
+          s = s.replace('"p2p", "dummy"', '"dummy"')
+          p.write_text(s)
+
+          print("Wi-Fi Direct interfaces enabled")
+          PY
+
+          git diff
+          
       - name: Build APK
         working-directory: MiracastReceiver
         run: gradle :app:assembleDebug --stacktrace
