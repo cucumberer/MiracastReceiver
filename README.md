@@ -1,3 +1,13 @@
+# TV360 Cast+ receiver
+
+This fork builds a Cast+-only receiver from the checked-in Android project. Native Miracast advertisement is disabled. See [the fork’s prereleases](https://github.com/cucumberer/MiracastReceiver/releases) for **CastPlus-Only.apk** and [AGENTS.md](AGENTS.md) for build commands, evidence and the TV test plan.
+
+Enable Cast+ and verify ordinary Wi-Fi first. For the routerless experiment, open **Wi-Fi Direct & diagnostics → Create group on TV**. Join the displayed network in the tablet’s regular Wi-Fi settings, stay connected without internet, then open Wireless Projection. Direct casting and the local hotspot fallback still need hardware verification.
+
+## Upstream documentation
+
+The original multi-protocol project documentation follows. Its feature list, download links and root instructions apply to upstream.
+
 # Miracast Receiver for Android TV
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)

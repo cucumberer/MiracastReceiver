@@ -121,7 +121,7 @@
     <string name="castplus_playing">Huawei Cast+ is displaying the phone screen.</string>
     <string name="castplus_paused">Huawei Cast+ is paused.</string>
     <string name="castplus_disconnecting">Disconnecting Huawei Cast+…</string>
-    <string name="castplus_error">Cast+ could not start or the connection failed. Turn Cast+ off and on to retry; include receiver ADB logs if it still fails.</string>
+    <string name="castplus_error">Cast+ could not start or the connection failed. Turn Cast+ off and on to retry; open Network diagnostics if it still fails.</string>
     <string name="castplus_request">%1$s wants to connect using Huawei Cast+.</string>
     <string name="castplus_pin">Enter this PIN on the phone: %1$s</string>
     <string name="castplus_exit">Stop casting</string>
@@ -131,4 +131,22 @@
     <string name="subtitles_follow_sender">Choose subtitles on the sending device.</string>
     <string name="receiver_settings">Settings</string>
     <string name="receiver_home_title">Casting receiver</string>
+    <string name="castplus_network" translatable="false">Huawei Cast+</string>
+    <string name="castplus_notification">Cast+ receiver controls</string>
+    <string name="castplus_join">Enable Cast+ in Settings. On the same Wi-Fi, open Wireless Projection and select this TV. Without a router, create a group below and join it from the tablet’s Wi-Fi settings.</string>
+    <string name="direct_button">Wi-Fi Direct &amp; diagnostics</string>
+    <string name="direct_crash">Crash saved • Open diagnostics</string>
+    <string name="network_create">Create group on TV</string>
+    <string name="network_refresh">Show current group</string>
+    <string name="network_scan">Discover peers</string>
+    <string name="network_pick">Choose peer (%1$d)</string>
+    <string name="network_hotspot">Start local hotspot</string>
+    <string name="network_stop">Disconnect / cancel</string>
+    <string name="network_retry">Retry Cast+ discovery</string>
+    <string name="network_enable">Enable Cast+</string>
+    <string name="network_default">Use SDK default order</string>
+    <string name="network_prefer">Prefer direct interface</string>
+    <string name="network_logs">Logs &amp; crash history</string>
+    <string name="network_settings">App permissions</string>
+    <string name="network_instructions">Join the displayed SSID as ordinary Wi-Fi. Stay connected without internet. Open Wireless Projection on MatePad. For peer negotiation instead, use Discover peers.</string>
 </resources>

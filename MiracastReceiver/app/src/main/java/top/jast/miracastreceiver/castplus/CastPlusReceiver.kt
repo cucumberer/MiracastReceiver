@@ -10,10 +10,12 @@ import android.os.Looper
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import com.huawei.castpluskit.*
+import top.jast.miracastreceiver.MiracastApp
 import top.jast.miracastreceiver.discovery.DeviceInfoProvider
 import top.jast.miracastreceiver.ui.CastPlusPlayerActivity
 import top.jast.miracastreceiver.ui.ConnectActivity
 import top.jast.miracastreceiver.util.AppSettings
+import top.jast.miracastreceiver.util.Diagnostics
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,14 +75,37 @@ class CastPlusReceiver(private val context: Context) {
         return true
     }
 
-    fun start() {
+    private var preferredInterface: String? = null
+
+    private fun discoveryInfo(name: String): DeviceInfo {
+        val preferred = preferredInterface ?: return discoveryDevice(name, null)
+        // Only the in-process PlayerSinkService is known to support the bundled DeviceInfo
+        // directly. Do not send a custom parcel list to a different kit framework version.
+        val externalKit = try {
+            context.packageManager.getPackageInfo("com.huawei.hms.kitframework", 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) { false }
+        if (externalKit) {
+            Diagnostics.log("Huawei kit present • leaving network priority to SDK")
+            return discoveryDevice(name, null)
+        }
+        Diagnostics.log("SDK interface requested • $preferred")
+        return discoveryDevice(name, preferred)
+    }
+
+    fun start(networkInterface: String? = preferredInterface) {
         current = this
         if (enabled && state.value.status !in setOf(Status.ERROR, Status.PERMISSION_REQUIRED)) return
         stop()
         current = this
+        preferredInterface = networkInterface
         enabled = true
         if (Build.VERSION.SDK_INT < 23 || Build.SUPPORTED_ABIS.none { it in setOf("armeabi-v7a", "arm64-v8a") }) {
             mutableState.value = State(Status.UNSUPPORTED); return
+        }
+        if ((context.applicationContext as? MiracastApp)?.networkCompatReady == false) {
+            fail("Cast+ requires the network compatibility library")
+            return
         }
         val permissions = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.NEARBY_WIFI_DEVICES
@@ -125,11 +150,12 @@ class CastPlusReceiver(private val context: Context) {
     }
 
     private fun event(id: Int, info: DisplayInfo?) {
+        Diagnostics.log("SDK event $id")
         Timber.d("Cast+ event: %d", id)
         when (id) {
             Constant.EVENT_ID_SERVICE_BIND_SUCCESS -> {
                 if (!updateDisplayOrientation() ||
-                    call { client!!.setDiscoverable(true, DeviceInfo(DeviceInfoProvider(context).getDeviceName(), DeviceInfo.TYPE_TV)) } != true ||
+                    call { client!!.setDiscoverable(true, discoveryInfo(DeviceInfoProvider(context).getDeviceName())) } != true ||
                     call { client!!.setAuthMode(AuthInfo(AuthInfo.AUTH_MODE_GENERIC)) } != true) {
                     fail("Cast+ capability or discovery rejected")
                 } else mutableState.value = State(Status.READY)
@@ -275,7 +301,7 @@ class CastPlusReceiver(private val context: Context) {
     fun updateDisplayName(name: String) {
         if (!enabled || state.value.status !in setOf(Status.READY, Status.PAIRING,
                 Status.CONNECTING, Status.PLAYING, Status.PAUSED)) return
-        if (call { client?.setDiscoverable(true, DeviceInfo(name, DeviceInfo.TYPE_TV)) } != true) {
+        if (call { client?.setDiscoverable(true, discoveryInfo(name)) } != true) {
             Timber.w("Cast+ discovery name update failed")
         }
     }
@@ -294,6 +320,7 @@ class CastPlusReceiver(private val context: Context) {
         if (current === this) current = null
     }
     private fun fail(message: String, error: Throwable? = null) {
+        Diagnostics.log(message + (error?.let { " • ${it.javaClass.simpleName}" } ?: ""))
         Timber.w(error, message)
         stop()
         current = this

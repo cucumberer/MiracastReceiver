@@ -80,14 +80,8 @@ object AppSettings {
     private const val KEY_LANGUAGE = "language"
     private const val KEY_RETURN_TO_APP_AFTER_CAST = "return_to_app_after_cast"
 
-    /**
-     * 是否开机自动启动接收服务。
-     *
-     * 默认开启：这个应用装在电视上就是当常驻投屏接收器用的，
-     * 每次重启电视都要手动打开一次不符合使用场景。
-     */
     fun isAutoStartOnBoot(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_AUTO_START_ON_BOOT, true)
+        prefs(context).getBoolean(KEY_AUTO_START_ON_BOOT, false)
 
     fun setAutoStartOnBoot(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_START_ON_BOOT, enabled).apply()

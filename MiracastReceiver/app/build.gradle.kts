@@ -31,6 +31,11 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Cast+ needs the network compatibility shim, never the WFD root executable.
+        externalNativeBuild {
+            cmake { targets += "castplus_network_compat" }
+        }
+
         // universal 包需要 ndk.abiFilters 排除 x86/x86_64；
         // 单 ABI 构建时 AGP 不允许它与 splits.abi 同时存在，所以只在出 universal 包时设置
         if (buildUniversalApk) {
@@ -68,7 +73,8 @@ android {
 
     packaging {
         jniLibs {
-            // root 需要从 nativeLibraryDir 执行 libwfdctl.so，安装时必须将它解压到磁盘。
+            // Exclude stale outputs left by previous multi-protocol builds too.
+            excludes += setOf("**/libwfdctl.so", "**/libalac.so", "**/libplayfair.so")
             useLegacyPackaging = true
         }
     }

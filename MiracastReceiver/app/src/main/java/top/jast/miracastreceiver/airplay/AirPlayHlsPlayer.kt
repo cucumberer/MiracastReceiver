@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /** Media3 playback for AirPlay's relayed HLS manifests. Player access stays on its application looper. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class AirPlayHlsPlayer(
     private val context: Context,
     private val surfaceProvider: () -> Surface?,

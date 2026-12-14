@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:baselineAligned="false"
+    android:orientation="horizontal"
+    android:padding="22dp">
+
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="2"
+        android:layout_marginEnd="22dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:id="@+id/retry" style="@style/NetworkAction" android:text="@string/network_retry" />
+            <TextView android:id="@+id/create" style="@style/NetworkAction" android:text="@string/network_create" />
+            <TextView android:id="@+id/refresh" style="@style/NetworkAction" android:text="@string/network_refresh" />
+            <TextView android:id="@+id/scan" style="@style/NetworkAction" android:text="@string/network_scan" />
+            <TextView android:id="@+id/pick" style="@style/NetworkAction" />
+            <TextView android:id="@+id/hotspot" style="@style/NetworkAction" android:text="@string/network_hotspot" />
+            <TextView android:id="@+id/disconnect" style="@style/NetworkAction" android:text="@string/network_stop" />
+            <TextView android:id="@+id/priority" style="@style/NetworkAction" />
+            <TextView android:id="@+id/logs" style="@style/NetworkAction" android:text="@string/network_logs" />
+            <TextView android:id="@+id/settings" style="@style/NetworkAction" android:text="@string/network_settings" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="3"
+        android:orientation="vertical"
+        android:paddingTop="8dp">
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="19sp"
+            android:textColor="@color/accent" />
+        <TextView
+            android:id="@+id/message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+        <TextView
+            android:id="@+id/credentials"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginVertical="12dp"
+            android:padding="14dp"
+            android:background="@drawable/bg_settings_panel"
+            android:textColor="@color/text_primary"
+            android:textSize="18sp" />
+        <TextView
+            android:id="@+id/links"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/events"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
+    </LinearLayout>
+</LinearLayout>

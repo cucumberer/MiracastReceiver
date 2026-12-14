@@ -79,6 +79,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".ui.DirectActivity" android:exported="false" />
+
         <!-- 投屏播放 Activity -->
         <activity
             android:name=".ui.PlayerActivity"

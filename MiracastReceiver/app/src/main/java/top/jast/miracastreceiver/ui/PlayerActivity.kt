@@ -74,6 +74,7 @@ import java.net.URL
 /**
  * 投屏播放页面
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerActivity : AppCompatActivity() {
 
     companion object {
@@ -277,6 +278,9 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = exitPlayback()
+        })
         autoRotateToFit = top.jast.miracastreceiver.util.AppSettings.isAutoRotateToFit(this)
         setContentView(R.layout.activity_player)
 
@@ -1741,8 +1745,7 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    private fun exitPlayback() {
         if (isMirrorSession()) {
             sendBroadcast(Intent("top.jast.miracastreceiver.DISCONNECT_SENDER").apply {
                 putExtra(PlaybackSessions.EXTRA_SESSION, playbackSessionId)

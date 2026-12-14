@@ -3,7 +3,13 @@ name: Build CastPlus Only
 on:
   workflow_dispatch:
   push:
+    branches: ['**']
     paths:
+      - 'tools/verify_castplus_apk.py'
+      - 'MiracastReceiver/app/**'
+      - 'MiracastReceiver/gradle/**'
+      - 'MiracastReceiver/gradle*'
+      - 'MiracastReceiver/*.gradle.kts'
       - '.github/workflows/castplus-only.yml'
 
 permissions:
@@ -14,11 +20,9 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Checkout upstream
+      - name: Checkout fork
         uses: actions/checkout@v4
         with:
-          repository: weekdayjast/MiracastReceiver
-          ref: v1.2.15
           persist-credentials: false
 
       - name: Setup Java
@@ -29,8 +33,6 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
@@ -38,400 +40,12 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;34.0.0 ndk;27.0.12077973 cmake;3.22.1'
           log-accepted-android-sdk-licenses: 'false'
 
-      - name: Patch CastPlus receiver
-        run: |
-          python3 <<'PY'
-          from pathlib import Path
-          import re
-
-          root = Path("MiracastReceiver")
-          src = root / "app/src/main/java/top/jast/miracastreceiver"
-          p = src / "service/CastReceiverService.kt"
-          s = p.read_text()
-
-          def rewrite(text, header, body):
-              pattern = (
-                  r"(?ms)^    " + re.escape(header)
-                  + r" \{\n.*?^    \}"
-              )
-              result, count = re.subn(
-                  pattern,
-                  lambda m: "    " + header + " {\n"
-                  + body + "\n    }",
-                  text
-              )
-              assert count == 1, header
-              return result
-
-          s = rewrite(s, "private fun initReceivers()", """
-              if (initialized) return
-              castPlusReceiver = top.jast.miracastreceiver.castplus.CastPlusReceiver(this) {}
-              initialized = true
-          """)
-
-          s = rewrite(s, "private fun startAllServices()", """
-              servicesStarted = true
-              ReceiverStatus.miracast = ReceiverStatus.Miracast.UNSUPPORTED
-              ReceiverStatus.service = ReceiverStatus.Service.RUNNING
-              updateCastPlus()
-              Timber.i("Cast+ only: Wi-Fi Direct disabled")
-          """)
-
-          s = rewrite(s, "private fun shutdownMiracast()", """
-              stopping = true
-          """)
-
-          s = rewrite(s, "override fun onDestroy()", """
-              stopping = true
-              AppSettings.unobserve(this, nameListener)
-              ReceiverStatus.service = ReceiverStatus.Service.STOPPED
-              networkWaitRunnable?.let { mainHandler.removeCallbacks(it) }
-              if (initialized) castPlusReceiver.stop()
-              super.onDestroy()
-          """)
-
-          s = rewrite(s,
-              "private val nameListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->".removesuffix(" { _, key ->"),
-              ""
-          ) if False else s
-
-          s, count = re.subn(
-              r"(?ms)^    private val nameListener = SharedPreferences\.OnSharedPreferenceChangeListener \{.*?^    \}",
-              """    private val nameListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                  if (key == AppSettings.KEY_RECEIVER_NAME && initialized && !stopping) {
-                      castPlusReceiver.updateDisplayName(DeviceInfoProvider(this).getDeviceName())
-                  }
-              }""", s)
-          assert count == 1
-
-          old = "runCatching { wifiDirectManager.start() }"
-          assert old in s
-          s = s.replace(old, 'Timber.i("P2P retry skipped")')
-          p.write_text(s)
-
-          p = src / "ui/MainActivity.kt"
-          s = p.read_text()
-          s = rewrite(s, "private fun startAdvertising()", """
-              Timber.i("Miracast advertisement disabled")
-          """)
-          p.write_text(s)
-
-          p = src / "util/AppSettings.kt"
-          s = p.read_text()
-          s = s.replace(
-              "getBoolean(KEY_AUTO_START_ON_BOOT, true)",
-              "getBoolean(KEY_AUTO_START_ON_BOOT, false)"
-          )
-          p.write_text(s)
-
-          p = root / "gradle.properties"
-          s = p.read_text()
-          s = re.sub(r"(?m)^org\.gradle\.java\.home=.*\n?", "", s)
-          p.write_text(s)
-
-          print("Cast+ only patch applied successfully")
-          PY
-
-          git diff
-
-      - name: Enable P2P network interfaces
-        run: |
-          python3 <<'PY'
-          from pathlib import Path
-
-          p = Path(
-              "MiracastReceiver/app/src/main/java/"
-              "top/jast/miracastreceiver/utils/NetworkUtils.kt"
-          )
-
-          s = p.read_text()
-          assert '"p2p", "dummy"' in s
-          s = s.replace('"p2p", "dummy"', '"dummy"')
-          p.write_text(s)
-
-          print("Wi-Fi Direct interfaces enabled")
-          PY
-
-          git diff
-          
-      - name: Add Direct Wi-Fi network controls
-        run: |
-          python3 <<'PY'
-          from pathlib import Path
-
-          root = Path("MiracastReceiver/app/src/main")
-          ui = root / "java/top/jast/miracastreceiver/ui"
-
-          # Add Wi-Fi Direct Group Owner controller and UI.
-          (ui / "DirectGroupUi.kt").write_text(r'''
-          package top.jast.miracastreceiver.ui
-
-          import android.Manifest
-          import android.annotation.SuppressLint
-          import android.content.Context
-          import android.content.pm.PackageManager
-          import android.net.wifi.p2p.WifiP2pManager
-          import android.net.wifi.p2p.WifiP2pGroup
-          import android.os.Build
-          import android.os.Looper
-          import android.widget.Button
-          import android.widget.TextView
-          import androidx.core.content.ContextCompat
-          import androidx.lifecycle.lifecycleScope
-          import kotlinx.coroutines.*
-          import kotlin.coroutines.resume
-          import kotlin.coroutines.resumeWithException
-          import top.jast.miracastreceiver.R
-
-          @SuppressLint("MissingPermission")
-          object DirectGroupUi {
-
-              private var channel: WifiP2pManager.Channel? = null
-
-              private fun access(context: Context):
-                  Pair<WifiP2pManager, WifiP2pManager.Channel> {
-
-                  val app = context.applicationContext
-
-                  val manager = app.getSystemService(
-                      Context.WIFI_P2P_SERVICE
-                  ) as? WifiP2pManager
-                      ?: error("Wi-Fi Direct unavailable")
-
-                  val ch = channel ?: manager.initialize(
-                      app, Looper.getMainLooper()
-                  ) { channel = null }
-                      ?: error("Cannot initialize P2P channel")
-
-                  channel = ch
-                  return manager to ch
-              }
-
-              private suspend fun group(context: Context): WifiP2pGroup? {
-                  val (manager, ch) = access(context)
-
-                  return withTimeout(5000L) {
-                      suspendCancellableCoroutine<WifiP2pGroup?> { c ->
-                          manager.requestGroupInfo(ch) {
-                              if (c.isActive) c.resume(it)
-                          }
-                      }
-                  }
-              }
-
-              private suspend fun change(context: Context, create: Boolean) {
-                  val (manager, ch) = access(context)
-
-                  withTimeout(10000L) {
-                      suspendCancellableCoroutine<Unit> { c ->
-                          val listener = object : WifiP2pManager.ActionListener {
-                              override fun onSuccess() {
-                                  if (c.isActive) c.resume(Unit)
-                              }
-
-                              override fun onFailure(reason: Int) {
-                                  if (c.isActive) {
-                                      c.resumeWithException(
-                                          IllegalStateException(
-                                              "P2P error code: $reason"
-                                          )
-                                      )
-                                  }
-                              }
-                          }
-
-                          if (create) manager.createGroup(ch, listener)
-                          else manager.removeGroup(ch, listener)
-                      }
-                  }
-              }
-
-              private fun requireOwner(g: WifiP2pGroup): WifiP2pGroup {
-                  check(g.isGroupOwner) {
-                      "Disconnect the existing P2P connection first"
-                  }
-                  return g
-              }
-
-              private suspend fun start(context: Context): WifiP2pGroup {
-                  group(context)?.let { return requireOwner(it) }
-
-                  change(context, true)
-
-                  return withTimeout(20000L) {
-                      var g = group(context)
-                      while (g == null) {
-                          delay(500)
-                          g = group(context)
-                      }
-                      requireOwner(g)
-                  }
-              }
-
-              private suspend fun stop(context: Context) {
-                  val g = group(context) ?: return
-                  requireOwner(g)
-                  change(context, false)
-
-                  withTimeout(15000L) {
-                      while (group(context) != null) {
-                          delay(500)
-                      }
-                  }
-              }
-
-              fun bind(
-                  activity: MainActivity,
-                  requestPermissions: () -> Unit
-              ) {
-                  val startButton = activity.findViewById<Button>(
-                      R.id.direct_group_start
-                  )
-                  val stopButton = activity.findViewById<Button>(
-                      R.id.direct_group_stop
-                  )
-                  val status = activity.findViewById<TextView>(
-                      R.id.direct_group_status
-                  )
-
-                  fun operate(message: String, action: suspend () -> Unit) {
-                      val permissions = mutableListOf(
-                          Manifest.permission.ACCESS_FINE_LOCATION
-                      )
-                      if (Build.VERSION.SDK_INT >= 33) {
-                          permissions += Manifest.permission.NEARBY_WIFI_DEVICES
-                      }
-
-                      if (permissions.any {
-                          ContextCompat.checkSelfPermission(activity, it) !=
-                              PackageManager.PERMISSION_GRANTED
-                      }) {
-                          status.text = "Grant permissions, then press again."
-                          requestPermissions()
-                          return
-                      }
-
-                      startButton.isEnabled = false
-                      stopButton.isEnabled = false
-
-                      activity.lifecycleScope.launch {
-                          status.text = message
-                          try {
-                              action()
-                          } catch (e: TimeoutCancellationException) {
-                              status.text = "P2P operation timed out"
-                          } catch (e: CancellationException) {
-                              throw e
-                          } catch (e: Exception) {
-                              status.text = "Error: ${e.message}"
-                          } finally {
-                              startButton.isEnabled = true
-                              stopButton.isEnabled = true
-                          }
-                      }
-                  }
-
-                  startButton.setOnClickListener {
-                      operate("Creating Wi-Fi Direct group...") {
-                          val g = start(activity)
-                          status.text =
-                              "Group Owner active\n" +
-                              "SSID: ${g.networkName}\n" +
-                              "Password: ${g.passphrase ?: "Unavailable"}"
-                      }
-                  }
-
-                  stopButton.setOnClickListener {
-                      operate("Removing group...") {
-                          stop(activity)
-                          status.text = "Direct network stopped"
-                      }
-                  }
-              }
-          }
-          '''.strip() + "\n", encoding="utf-8")
-
-          # Attach controls to MainActivity.
-          p = ui / "MainActivity.kt"
-          s = p.read_text(encoding="utf-8")
-
-          anchor = "        initViews()\n"
-          assert s.count(anchor) == 1
-
-          s = s.replace(
-              anchor,
-              anchor + "        DirectGroupUi.bind(this) { requestWifiDirectPermissions() }\n"
-          )
-
-          # Both location and nearby-device permissions
-          # are needed for the existing manifest configuration.
-          old = "if (AppSettings.isCastPlusEnabled(this)) permissions += setOf("
-          assert old in s
-          s = s.replace(old, "permissions += setOf(")
-
-          p.write_text(s, encoding="utf-8")
-
-          # Add TV-friendly controls to the main screen.
-          p = root / "res/layout/activity_main.xml"
-          s = p.read_text(encoding="utf-8")
-
-          anchor = '        <!-- 状态 -->'
-          assert s.count(anchor) == 1
-
-          panel = '''
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:orientation="vertical"
-                      android:layout_marginTop="16dp"
-                      android:padding="12dp"
-                      android:background="@drawable/bg_setting_item">
-
-                      <TextView
-                          android:layout_width="match_parent"
-                          android:layout_height="wrap_content"
-                          android:text="Direct Wi-Fi network"
-                          android:textColor="@color/text_primary"
-                          android:textSize="18sp"
-                          android:textStyle="bold" />
-
-                      <Button
-                          android:id="@+id/direct_group_start"
-                          android:layout_width="match_parent"
-                          android:layout_height="wrap_content"
-                          android:focusable="true"
-                          android:text="Start / show credentials" />
-
-                      <Button
-                          android:id="@+id/direct_group_stop"
-                          android:layout_width="match_parent"
-                          android:layout_height="wrap_content"
-                          android:focusable="true"
-                          android:text="Stop network" />
-
-                      <TextView
-                          android:id="@+id/direct_group_status"
-                          android:layout_width="match_parent"
-                          android:layout_height="wrap_content"
-                          android:text="Direct network not started"
-                          android:textColor="@color/text_primary"
-                          android:textSize="16sp" />
-
-                  </LinearLayout>
-
-          '''
-
-          s = s.replace(anchor, panel + anchor)
-          p.write_text(s, encoding="utf-8")
-
-          print("Direct Wi-Fi Group Owner controls added")
-          PY
-
-          git diff --check
-          git diff --stat 
-      - name: Build APK
+      - name: Test, build and verify APK
         working-directory: MiracastReceiver
-        run: gradle :app:assembleDebug --stacktrace
+        run: |
+          bash gradlew --max-workers=4 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --stacktrace
+          python3 ../tools/verify_castplus_apk.py app/build/outputs/apk/debug/*universal*.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify app/build/outputs/apk/debug/*universal*.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -439,17 +53,17 @@ jobs:
           name: CastPlus-Only
           path: MiracastReceiver/app/build/outputs/apk/debug/*universal*.apk
           if-no-files-found: error
-          
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp MiracastReceiver/app/build/outputs/apk/debug/*universal*.apk CastPlus-Only.apk
 
-          gh release create "castplus-v1.2.15-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" \
+          gh release create "castplus-v1.2.19-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" \
             CastPlus-Only.apk \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "CastPlus Only - Build ${GITHUB_RUN_NUMBER}" \
-            --notes "Experimental build with Miracast and Wi-Fi Direct disabled." \
+            --notes "Cast+ only. Optional Wi-Fi Direct and local hotspot experiments. No Miracast advertisement. Debug signed." \
             --prerelease

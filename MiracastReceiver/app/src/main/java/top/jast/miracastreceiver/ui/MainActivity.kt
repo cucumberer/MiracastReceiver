@@ -1,10 +1,8 @@
 package top.jast.miracastreceiver.ui
 
-import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,11 +13,14 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import android.view.KeyEvent
 import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import top.jast.miracastreceiver.R
+import top.jast.miracastreceiver.databinding.ActivityMainBinding
+import top.jast.miracastreceiver.direct.missingPermissions
+import top.jast.miracastreceiver.util.Diagnostics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import top.jast.miracastreceiver.discovery.DeviceInfoProvider
-import top.jast.miracastreceiver.discovery.MdnsAdvertiser
 import top.jast.miracastreceiver.service.CastReceiverService
 import top.jast.miracastreceiver.service.ReceiverStatus
 import top.jast.miracastreceiver.castplus.CastPlusReceiver
@@ -28,29 +29,19 @@ import top.jast.miracastreceiver.utils.NetworkUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import android.widget.TextView
-import android.widget.ProgressBar
 
 /**
  * 主 Activity - 等待投屏连接
  */
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var mdnsAdvertiser: MdnsAdvertiser
-    private lateinit var deviceInfoProvider: DeviceInfoProvider
-
-    private lateinit var tvDeviceName: TextView
-    private lateinit var tvDeviceIp: TextView
-    private lateinit var tvStatus: TextView
-    private lateinit var tvMiracastStatus: TextView
-    private lateinit var startupProgress: ProgressBar
+    private lateinit var views: ActivityMainBinding
+    private val deviceInfoProvider by lazy { DeviceInfoProvider(this) }
     private lateinit var settingsMenu: ReceiverSettingsMenu
     private lateinit var deviceNameDialog: DeviceNameDialog
     private val nameListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == AppSettings.KEY_RECEIVER_NAME) {
-            tvDeviceName.text = deviceInfoProvider.getDeviceName()
-            mdnsAdvertiser.stopMiracastAdvertising()
-            startAdvertising()
+            views.tvDeviceName.text = deviceInfoProvider.getDeviceName()
         }
     }
 
@@ -60,79 +51,50 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQUEST_CODE_PERMISSIONS = 1001
-
-        /**
-         * Wi-Fi Direct 需要的危险权限，必须运行时申请。
-         *
-         * 少了它 `WifiP2pManager.createGroup()` 会抛 SecurityException，Miracast 直接不可用
-         * （AirPlay / DLNA 不受影响）。Android 13+ 用 NEARBY_WIFI_DEVICES 取代定位权限。
-         */
-        private val WIFI_DIRECT_PERMISSIONS: Array<String>
-            get() = if (Build.VERSION.SDK_INT >= 33) {
-                arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
-            } else {
-                // Android 12+ 只申请 FINE 会被系统直接拒绝，必须两个一起申请
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-
-        initServices()
+        views = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(views.root)
         initViews()
         AppSettings.observe(this, nameListener)
-        // 切换语言会重建本页（savedInstanceState 非空），这时不要把权限弹窗再弹一遍
-        if (savedInstanceState == null) {
-            requestWifiDirectPermissions()
-        } else {
-            overlayPromptShown = true
+        if (savedInstanceState == null && AppSettings.isCastPlusEnabled(this)) {
+            requestCastPermissions()
         }
-        checkNetworkAndStart()
+        overlayPromptShown = savedInstanceState != null || Diagnostics.hasReport(this)
+        startCastService()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    updateStatus()
+                    delay(2000)
+                }
+            }
+        }
     }
 
-    private fun requestWifiDirectPermissions() {
-        val permissions = WIFI_DIRECT_PERMISSIONS.toMutableSet()
-        if (AppSettings.isCastPlusEnabled(this)) permissions += setOf(
-            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        val missing = permissions.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
+    private fun requestCastPermissions() {
+        val missing = missingPermissions(this, castPlus = true)
         if (missing.isNotEmpty()) {
-            Timber.i("Requesting Wi-Fi Direct permissions: $missing")
             wifiPermissionPending = true
-            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQUEST_CODE_PERMISSIONS)
+            ActivityCompat.requestPermissions(this, missing, REQUEST_CODE_PERMISSIONS)
         }
     }
 
     override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_CODE_PERMISSIONS) return
         wifiPermissionPending = false
-
-        val granted = grantResults.isNotEmpty() &&
-            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-        if (granted) {
-            // 权限是在服务启动之后才拿到的，重启一次服务让 Wi-Fi Direct 重新初始化
-            Timber.i("Wi-Fi Direct permissions granted, restarting cast service")
-            startCastService()
-        } else {
-            Timber.w("Wi-Fi Direct permissions denied — Miracast unavailable")
-            tvStatus.text = getString(R.string.status_permission_denied)
-        }
+        startCastService()
     }
 
     override fun onResume() {
         super.onResume()
-        if (!wifiPermissionPending) promptOverlayPermissionIfNeeded()
+        views.openDirect.setText(if (Diagnostics.hasReport(this)) R.string.direct_crash else R.string.direct_button)
+        if (!wifiPermissionPending && AppSettings.isCastPlusEnabled(this)) promptOverlayPermissionIfNeeded()
     }
 
     /**
@@ -178,29 +140,25 @@ class MainActivity : AppCompatActivity() {
         ).show()
     }
 
-    private fun initServices() {
-        deviceInfoProvider = DeviceInfoProvider(this)
-        mdnsAdvertiser = MdnsAdvertiser(this)
-    }
-
     private fun initViews() {
-        tvDeviceName = findViewById(R.id.tv_device_name)
-        tvDeviceIp = findViewById(R.id.tv_device_ip)
-        tvStatus = findViewById(R.id.tv_status)
-        tvMiracastStatus = findViewById(R.id.tv_miracast_status)
-        startupProgress = findViewById(R.id.startup_progress)
-        val gear = findViewById<View>(R.id.button_settings)
+        views.openDirect.setOnClickListener {
+            startActivity(Intent(this, DirectActivity::class.java))
+        }
+        if (Diagnostics.hasReport(this)) {
+            views.openDirect.requestFocus()
+        }
+        val gear = views.buttonSettings
         settingsMenu = ReceiverSettingsMenu(this, gear) { enabled ->
-            if (enabled) requestWifiDirectPermissions()
+            if (enabled) requestCastPermissions()
             startCastService()
         }
         gear.setOnClickListener { settingsMenu.toggle() }
 
         // 设置设备名称
         val deviceName = deviceInfoProvider.getDeviceName()
-        tvDeviceName.text = deviceName
+        views.tvDeviceName.text = deviceName
         deviceNameDialog = DeviceNameDialog(this)
-        tvDeviceName.setOnClickListener { deviceNameDialog.show() }
+        views.tvDeviceName.setOnClickListener { deviceNameDialog.show() }
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
@@ -211,103 +169,38 @@ class MainActivity : AppCompatActivity() {
         return super.onKeyUp(keyCode, event)
     }
 
-    private fun checkNetworkAndStart() {
-        if (!NetworkUtils.isNetworkAvailable(this)) {
-            tvStatus.text = getString(R.string.status_no_network)
-            Timber.w("Network not available")
-        }
-
-        if (!NetworkUtils.isWifiConnected(this)) {
-            tvStatus.text = getString(R.string.status_no_wifi)
-            Timber.w("WiFi not connected")
-        }
-
-        // 获取 IP 地址
-        val ipAddress = NetworkUtils.getLocalIpAddress(this)
-        if (ipAddress != null) {
-            tvDeviceIp.text = getString(R.string.device_ip, ipAddress)
-            Timber.i("Local IP: $ipAddress")
-        } else {
-            tvDeviceIp.text = getString(R.string.device_ip, getString(R.string.device_ip_fetching))
-        }
-
-        // 启动服务
-        startCastService()
-        startAdvertising()
-
-        // 更新状态
-        updateStatus()
-    }
-
     private fun startCastService() {
         val intent = Intent(this, CastReceiverService::class.java)
         startService(intent)
         Timber.i("Cast receiver service started")
     }
 
-    private fun startAdvertising() {
-        val deviceInfo = deviceInfoProvider.getDeviceInfo()
-        val deviceName = deviceInfoProvider.getDeviceName()
-        val macAddress = NetworkUtils.getMacAddress()
-
-        // AirPlay is advertised by CastReceiverService/AirPlayReceiver only.
-        // Do not register a second _airplay._tcp service here: duplicate AirPlay mDNS
-        // records with different TXT capabilities can make iOS connect with the wrong
-        // protocol path and never send the mirroring video SETUP.
-
-        // 启动自定义 Miracast 服务广播（用于自定义 Android 发送端）
-        mdnsAdvertiser.startAdvertising(
-            serviceName = deviceName,
-            port = 8080,
-            deviceInfo = deviceInfo
-        )
-
-        Timber.i("Started AirPlay and Miracast advertising: $deviceName")
-    }
-
     private fun updateStatus() {
-        lifecycleScope.launch {
-            while (true) {
-                val service = ReceiverStatus.service
-                val castPlus = CastPlusReceiver.current?.state?.value?.status ?: CastPlusReceiver.Status.OFF
-                findViewById<TextView>(R.id.tv_castplus_status).setText(when (castPlus) {
-                    CastPlusReceiver.Status.OFF -> R.string.castplus_off
-                    CastPlusReceiver.Status.UNSUPPORTED -> R.string.castplus_unsupported
-                    CastPlusReceiver.Status.PERMISSION_REQUIRED -> R.string.castplus_permission
-                    CastPlusReceiver.Status.STARTING -> R.string.castplus_starting
-                    CastPlusReceiver.Status.READY -> R.string.castplus_ready
-                    CastPlusReceiver.Status.PAIRING -> R.string.castplus_pairing
-                    CastPlusReceiver.Status.CONNECTING -> R.string.castplus_connecting
-                    CastPlusReceiver.Status.PLAYING -> R.string.castplus_playing
-                    CastPlusReceiver.Status.PAUSED -> R.string.castplus_paused
-                    CastPlusReceiver.Status.DISCONNECTING -> R.string.castplus_disconnecting
-                    CastPlusReceiver.Status.ERROR -> R.string.castplus_error
-                })
-                val miracast = ReceiverStatus.miracast
-                tvStatus.setText(when (service) {
-                    ReceiverStatus.Service.STARTING -> R.string.status_service_starting
-                    ReceiverStatus.Service.WAITING_NETWORK -> R.string.status_waiting_network
-                    ReceiverStatus.Service.RUNNING -> R.string.status_receiver_running
-                    ReceiverStatus.Service.STOPPED -> R.string.status_receiver_stopped
-                })
-                tvMiracastStatus.visibility = if (service == ReceiverStatus.Service.RUNNING) View.VISIBLE else View.GONE
-                tvMiracastStatus.setText(when (miracast) {
-                    ReceiverStatus.Miracast.CHECKING -> R.string.status_miracast_checking
-                    ReceiverStatus.Miracast.ADVERTISING -> R.string.status_miracast_advertising
-                    ReceiverStatus.Miracast.SYSTEM_MANAGED -> R.string.status_miracast_system
-                    ReceiverStatus.Miracast.ROOT_REQUIRED -> R.string.status_miracast_root_required
-                    ReceiverStatus.Miracast.SETUP_FAILED -> R.string.status_miracast_failed
-                    ReceiverStatus.Miracast.UNSUPPORTED -> R.string.status_miracast_unsupported
-                    ReceiverStatus.Miracast.PERMISSION_REQUIRED -> R.string.status_miracast_permission
-                    ReceiverStatus.Miracast.WIFI_DISABLED -> R.string.status_miracast_wifi_disabled
-                })
-                startupProgress.visibility = if (service == ReceiverStatus.Service.STARTING ||
-                    service == ReceiverStatus.Service.WAITING_NETWORK ||
-                    (service == ReceiverStatus.Service.RUNNING && miracast == ReceiverStatus.Miracast.CHECKING))
-                    View.VISIBLE else View.GONE
-                delay(2000)
-            }
-        }
+        val ip = NetworkUtils.getLocalIpAddress(this) ?: getString(R.string.device_ip_fetching)
+        views.tvDeviceIp.text = getString(R.string.device_ip, ip)
+        val service = ReceiverStatus.service
+        val castPlus = CastPlusReceiver.current?.state?.value?.status ?: CastPlusReceiver.Status.OFF
+        views.tvCastplusStatus.setText(when (castPlus) {
+            CastPlusReceiver.Status.OFF -> R.string.castplus_off
+            CastPlusReceiver.Status.UNSUPPORTED -> R.string.castplus_unsupported
+            CastPlusReceiver.Status.PERMISSION_REQUIRED -> R.string.castplus_permission
+            CastPlusReceiver.Status.STARTING -> R.string.castplus_starting
+            CastPlusReceiver.Status.READY -> R.string.castplus_ready
+            CastPlusReceiver.Status.PAIRING -> R.string.castplus_pairing
+            CastPlusReceiver.Status.CONNECTING -> R.string.castplus_connecting
+            CastPlusReceiver.Status.PLAYING -> R.string.castplus_playing
+            CastPlusReceiver.Status.PAUSED -> R.string.castplus_paused
+            CastPlusReceiver.Status.DISCONNECTING -> R.string.castplus_disconnecting
+            CastPlusReceiver.Status.ERROR -> R.string.castplus_error
+        })
+        views.tvStatus.setText(when (service) {
+            ReceiverStatus.Service.STARTING -> R.string.status_service_starting
+            ReceiverStatus.Service.WAITING_NETWORK -> R.string.status_waiting_network
+            ReceiverStatus.Service.RUNNING -> R.string.status_receiver_running
+            ReceiverStatus.Service.STOPPED -> R.string.status_receiver_stopped
+        })
+        views.startupProgress.visibility = if (service == ReceiverStatus.Service.STARTING ||
+            service == ReceiverStatus.Service.WAITING_NETWORK) View.VISIBLE else View.GONE
     }
 
     override fun onStop() {
@@ -319,7 +212,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         AppSettings.unobserve(this, nameListener)
         super.onDestroy()
-        mdnsAdvertiser.stopAdvertising()
         Timber.i("MainActivity destroyed")
     }
 }

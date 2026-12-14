@@ -1,0 +1,76 @@
+# TV360 Cast+ fork
+
+## Goal and constraints
+
+Develop `cucumberer/MiracastReceiver` as a Cast+-only Android TV receiver for Huawei’s native Wireless Projection. Keep ordinary LAN operation available. The primary experiment is a routerless TV-hosted network with an ordinary Wi-Fi client. Wi-Fi Direct peer negotiation is a separate experiment.
+
+- Receiver reported by the owner — Viettel TV360 IP151N (VNTG0), Android TV 14, Linux 5.15.170, firmware `UKG3.250826.001.251219cac2c31`.
+- Sender — Huawei MatePad 11.5 S TGR-W09, HarmonyOS, native Cast+.
+- The owner has a TV remote and tablet, no ADB, root or desktop. Keep the entire setup, recovery and diagnostic flow usable with a D-pad. Do not require another app for P2P.
+- **Never start native Miracast/WFD advertisement.** Avoid the old `WifiDirectManager`, WFD server, root helpers, WFD information elements, hidden platform methods, Wi-Fi resets and custom Miracast mDNS. Do not bring back other receivers through boot, retry, name changes or teardown. Keep P2P and hotspot operations explicit.
+- Use the existing checkout in each isolated cloud task. Do not create a worktree unless explicitly requested. Preserve user changes and vendor binaries.
+
+## Evidence from the owner, before the migration
+
+| Experiment | Observed outcome |
+| --- | --- |
+| Original Miracast initialization | TV360 Wi-Fi switched off. The specific call responsible is unknown. |
+| WiFi Direct + on the same hardware | Peer discovery and P2P connection succeeded. |
+| Patched Cast+-only build on ordinary Wi-Fi | Screen and audio streamed successfully. This is the regression baseline. |
+| Samsung A34 as an intermediate hotspot | Streaming lagged. The cause was not isolated. |
+| Negotiated Wi-Fi Direct link | Cast+ discovery failed even after correcting receiver IP detection. |
+| Experimental autonomous group build | App crashed on startup. No device stack trace was available. |
+
+These observations apply to earlier builds. The new APK needs TV testing. Record new results here with the build reference, firmware, network topology, role, interface, address, observed SDK states and whether picture and audio both worked. Never record passwords, PINs or device identifiers.
+
+## Source and crash investigation
+
+- Before migration, fork commit `b0d0581` contained 1.2.19 sources but its workflow fetched `weekdayjast/MiracastReceiver` v1.2.15 and rewrote Kotlin, XML and Gradle via Python. See `git show b0d0581:.github/workflows/castplus-only.yml`. Commit `189be99` shows the preceding IP change. Local upstream release history includes `3976a98` (1.2.15) and `7d4708c` (1.2.19).
+- The old workflow inserted three controls only in `res/layout/activity_main.xml`. It bound them unconditionally after `initViews()`. The `layout-sw480dp-land` and `layout-sw600dp-land` resources lacked those IDs. A null button dereference on either TV layout happens before any create-group action. This is a confirmed source defect and a strong explanation of the reported crash. The actual TV exception and resource choice remain unconfirmed.
+- The fork now builds its checked-in 1.2.19 source. Its Cast+ JAR and native inputs match the 1.2.15 release commit. Keep the newer playback-session ownership and SDK audio focus handling. The current constructor takes only a context. Avoid copying old patches literally.
+- `ui/MainActivity.kt` uses view binding. All three layouts have the same required controls including `open_direct`. `ui/DirectActivity.kt` uses a single layout. A JVM resource regression test checks every launcher variant. Update all variants together.
+- The upstream README and other protocol docs include legacy workflows. The active implementation and CI live in this fork. The Android Gradle root is the nested `MiracastReceiver/`. Kotlin paths below are relative to `app/src/main/java/top/jast/miracastreceiver/`.
+
+## Runtime design
+
+- `service/CastReceiverService.kt` owns Cast+, notification stop, delayed IP startup and the direct network controller. Both boot and Cast+ default off. Repeated starts and permission grants use the same receiver. An enabled receiver can use a local IPv4 without an internet route. `utils/NetworkUtils.kt` keeps the default LAN first with P2P as a fallback. The Direct screen separately identifies the group interface even with concurrent LAN.
+- `direct/P2pSession.kt` opens an Android Wi-Fi Direct channel only after a user action. Discovery uses public peer queries and broadcasts. Negotiation uses push-button confirmation with GO intent 14, which is a preference. Autonomous creation uses `createGroup`. Wait for group information and an address. Action success alone only acknowledges a request. Never assume a fixed subnet or use a remote owner address as the client TV’s address.
+- `direct/DirectController.kt` owns operation timeouts, group monitoring, peer state, channel recovery and the hotspot reservation across activity transitions. Existing groups are inspected and never silently replaced. Disconnect explicitly requests group removal or invitation cancellation. Service cleanup closes its channel and releases its hotspot. Inspect the group again if Android retained it.
+- `direct/LocalHotspot.kt` uses LocalOnlyHotspot on Android 8+. This may interrupt the TV’s Wi-Fi and firmware may reject it. Android supplies credentials but no interface through the reservation. `DirectLinks.kt` infers an interface only for a single newly visible wireless IPv4 candidate. Ambiguous results leave discovery on the SDK default. No internet sharing is required.
+- Android 13+ P2P uses Nearby Wi-Fi devices with `neverForLocation`. Earlier versions request coarse and precise location together. The existing Huawei adapter also requires precise location on Android 13+. Location services may need to be on for peer scans. Keep permission denial recoverable.
+- `util/Diagnostics.kt` keeps 80 recent explicit events. The uncaught exception handler saves bounded stack frames, causes and recent events under app-private no-backup storage, then chains to Android’s handler. The UI and Nearby process have separate files on TV360. Android 11+ exit history can also report native crashes and ANRs. Native stack traces are not captured by the JVM handler. Clearing saved reports does not erase Android exit history. Do not log exception messages, SDK payloads, SSIDs, passphrases, PINs or peer IDs. Live diagnostic text is primarily English.
+
+## Huawei interface investigation
+
+Confirmed by inspecting the bundled JAR with JDK 17 `javap -p -c` and the compiled APK with `dexdump -d`:
+
+- `PlayerClient.setDiscoverable` receives a `DeviceInfo`. The app’s displayed IP is not an argument. The SDK’s Nearby network helper (`com.huawei.connection.nearby.d`) tries eth0, wlan0, eth, wlan, then other interfaces by default. A P2P broadcast path in `NearFieldManagerImpl$1` specifically looks for the prefix `p2p-p2p0-`. A SoftAP path references wlan0.
+- The public `DeviceInfo.setNetworkPortPriority(ArrayList<String>)` supplies ordered interface names. The discovery code reads the list, forwards it to Nearby, and can call `nativeSetNetworkPriority` and `nativeNotifyNetworkStateChanged`. System priority can override the list. `DeviceInfo.equals` ignores priority, so a name refresh alone is unreliable for switching links.
+- `castplus/DiscoveryNetwork.kt` and `CastPlusReceiver.kt` request the observed interface for the embedded sink only. Default LAN leaves the list null. If Huawei Kit Framework is installed, leave selection to that SDK. Rebind on a changed preferred link or explicit retry, deferring during pairing, playback and disconnection. Keep `PlayerSinkService` local and `NearFieldManagerService` in `:castplus_nearby` because the latter can terminate its own process. Preserve the Android 11+ network watcher compatibility library loaded before the SDK in both processes.
+- The D8 stack-map warnings originate in the unmodified JAR. A host test instantiating `DeviceInfo` failed JVM verification at its Parcel constructor. Keep the real SDK test in `androidTest` after D8 compilation. Never turn off JVM verification.
+
+Hypotheses to test on hardware — an unexpected P2P interface name, concurrent LAN preference, OEM priority, broadcast timing, multicast filtering or sender network policy may explain discovery failure. A ready SDK means the request was accepted. It does not prove which interface native sockets used or that the tablet discovered the TV. A successful P2P link alone does not demonstrate Cast+.
+
+## Remote-only test sequence
+
+1. Keep the last working LAN APK. Debug keys can differ between CI runs and cloud builds. If Android rejects an update, a clean install may be necessary. Uninstalling clears preferences and crash reports. Photograph diagnostic text first, excluding credentials.
+2. Launch on ordinary Wi-Fi. Verify Wi-Fi stays on. Enable Cast+ in Settings or **Wi-Fi Direct & diagnostics**, grant permission and retry. Confirm discovery, approval, picture, sound, stop and reconnect. Keep the receiver visible for pairing.
+3. Select **Create group on TV**. Wait for Group Owner, SSID, password, interface and IPv4. On MatePad use ordinary Wi-Fi settings, join that SSID and stay connected without internet. Open native Wireless Projection. Record whether the TV appears and whether authentication and playback succeed. If possible isolate the test from any concurrent LAN.
+4. If discovery fails, inspect **Logs & crash history**. Compare **Retry Cast+ discovery**, **Use SDK default order** and **Prefer direct interface** on the same link. Note requested priority, visible interfaces and SDK events. Change one variable at a time.
+5. Disconnect. For negotiated P2P separately, open Wi-Fi Direct on the peer, select **Discover peers**, **Choose peer**, accept the invitation, and note the actual role and addresses. Use **Show current group** after a restart. Disconnect before switching modes.
+6. If GO credentials are hidden or native discovery still fails, try **Start local hotspot** and join via ordinary Wi-Fi. Check picture, sound, latency and reconnection. Stop the hotspot and repeat the original LAN test. Inspect saved crashes after relaunch. Never require root or ADB.
+
+## Build, verification and distribution
+
+Use JDK 17, Gradle wrapper 8.11.1, Android SDK 36, Build Tools 34.0.0, NDK 27.0.12077973, CMake 3.22.1 and platform-tools. The cloud setup provides `/workspace/miracast-env.sh`, Android and Gradle caches, writable user paths and Temurin. Source it in each new shell. It changes directory to the nested Gradle root. Outside Cloud, set JAVA_HOME and ANDROID_HOME and enter that directory manually.
+
+```bash
+. /workspace/miracast-env.sh
+bash gradlew --max-workers=4 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+python3 ../tools/verify_castplus_apk.py app/build/outputs/apk/debug/*universal*.apk
+"$ANDROID_HOME/build-tools/34.0.0/apksigner" verify app/build/outputs/apk/debug/*universal*.apk
+```
+
+- Check `app/build/test-results/testDebugUnitTest/`, `app/build/reports/lint-results-debug.txt` and `app/build/outputs/apk/debug/`. The migration build passed 174 host tests including fake-radio transitions, delayed DHCP, credentials, permissions, interface selection and layout regression tests. Lint passed with warnings. Android tests compiled only. The cloud has no paired TV360 or MatePad. No live casting or CI release was verified here.
+- `tools/verify_castplus_apk.py` checks the source JAR and 22 vendor native files against recorded SHA-256 values before comparing packaged library names for both ARM ABIs. AGP strips symbols. Each ABI should contain 11 vendor libraries and `libcastplus_network_compat.so`. Exclude `libwfdctl.so`, including stale outputs. Legacy host tests in `tools/test_wfdctl.py` exercise simulated sockets only.
+- `.github/workflows/castplus-only.yml` builds the triggering fork commit on source/build/workflow pushes or manual dispatch. Keep the tests, verification, artifact upload and prerelease of `CastPlus-Only.apk` targeting the triggering SHA. No upstream checkout or source patch generation belongs in CI. The automatic release uses the repository token and a debug-signed universal APK. See `MiracastReceiver/app/libs/CASTPLUS-SDK.md` for provenance and unresolved vendor distribution terms before publishing. Never embed keys or tokens.
