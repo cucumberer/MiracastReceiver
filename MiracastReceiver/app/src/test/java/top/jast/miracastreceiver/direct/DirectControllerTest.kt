@@ -1,6 +1,7 @@
 package top.jast.miracastreceiver.direct
 
 import android.content.ContextWrapper
+import android.net.wifi.p2p.WifiP2pDevice
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.*
@@ -10,7 +11,7 @@ import top.jast.miracastreceiver.util.Diagnostics
 /** Drive framework events without sleeping or requiring an Android device. */
 class DirectControllerTest {
     private val address = Link("p2p-wlan0-3", "192.168.77.1", 24)
-    private val peer = Peer("Test tablet", "peer-id")
+    private val peer = Peer("Test tablet", "peer-id", WifiP2pDevice.AVAILABLE, true)
     private val radio = FakeRadio()
     private var now = 1L
     private var opened = 0
@@ -64,13 +65,62 @@ class DirectControllerTest {
         controller.scan()
         controller.connect(controller.peers.single())
         assertSame(peer, radio.invited)
+        assertEquals(0, radio.stopCalls)
         assertFalse(radio.scanning)
+        assertTrue(controller.peers.isEmpty())
         radio.group = group(address.copy(ip = "192.168.77.9"), owner = false)
         changed()
         assertTrue(controller.details.contains("192.168.77.9"))
         assertTrue(controller.details.contains("Owner IP  192.168.77.1"))
         assertFalse(controller.details.contains("test-secret"))
         assertFalse(Diagnostics.recent().contains(peer.address))
+    }
+
+    @Test fun staleSelectionDoesNotInviteADifferentPeerWithTheSameName() {
+        radio.available = listOf(peer)
+        controller.scan()
+        val selected = controller.peers.single()
+        radio.available = listOf(Peer(peer.name, "new-address", WifiP2pDevice.AVAILABLE, true))
+        controller.connect(selected)
+        assertNull(radio.invited)
+        assertTrue(controller.message.contains("disappeared"))
+        assertTrue(radio.scanning)
+        assertEquals("new-address", controller.peers.single().address)
+    }
+
+    @Test fun expiredScanCannotInviteFromAnOldDialog() {
+        radio.available = listOf(peer)
+        controller.scan()
+        val selected = controller.peers.single()
+        now += 46000
+        changed()
+        assertTrue(controller.peers.isEmpty())
+        assertEquals(1, radio.stopCalls)
+        controller.connect(selected)
+        assertNull(radio.invited)
+        assertTrue(controller.message.contains("expired"))
+    }
+
+    @Test fun androidRejectionKeepsTheScanAvailableForRetry() {
+        radio.available = listOf(peer)
+        controller.scan()
+        radio.reject = true
+        controller.connect(peer)
+        assertTrue(controller.message.contains("P2P 0"))
+        assertTrue(radio.scanning)
+        assertTrue(controller.details.isEmpty())
+        radio.reject = false
+        controller.connect(controller.peers.single())
+        assertSame(peer, radio.invited)
+        assertEquals(0, radio.stopCalls)
+    }
+
+    @Test fun autonomousCreationStillStopsDiscovery() {
+        controller.scan()
+        controller.create()
+        assertTrue(radio.created)
+        assertEquals(1, radio.stopCalls)
+        assertFalse(radio.scanning)
     }
 
     @Test fun existingGroupIsNeverReplacedOrRemovedImplicitly() {
@@ -91,6 +141,8 @@ class DirectControllerTest {
     }
 
     @Test fun cancelWhileNegotiatingDoesNotRemoveAGroup() {
+        radio.available = listOf(peer)
+        controller.scan()
         controller.connect(peer)
         controller.disconnect()
         assertTrue(radio.cancelled)
@@ -127,6 +179,8 @@ class DirectControllerTest {
         var invited: Peer? = null
         var created = false
         var scanning = false
+        var stopCalls = 0
+        var reject = false
         var cancelled = false
         var removed = false
         var denied = false
@@ -137,10 +191,18 @@ class DirectControllerTest {
         override suspend fun peers() = available
         override suspend fun scan() { scanning = true }
         override suspend fun create() { created = true }
-        override suspend fun connect(peer: Peer) { invited = peer }
+        override suspend fun connect(peer: Peer) {
+            if (reject || peer !in available) throw DirectError("P2P 0")
+            invited = peer
+            scanning = false // Android CONNECT stops peer discovery.
+        }
         override suspend fun remove() { removed = true; group = null }
         override suspend fun cancel() { cancelled = true }
-        override fun stopScan() { scanning = false }
+        override fun stopScan() {
+            stopCalls++
+            scanning = false
+            available = emptyList() // Simulate a supplicant flush on explicit STOP_DISCOVERY.
+        }
         override fun close() = Unit
     }
 }

@@ -2,12 +2,14 @@ package top.jast.miracastreceiver.direct
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.wifi.SoftApConfiguration
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiManager.LocalOnlyHotspotReservation
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.RequiresApi
+import top.jast.miracastreceiver.util.Diagnostics
 
 /** Keep the reservation through pairing and playback, even when the controls aren't visible. */
 @RequiresApi(26)
@@ -35,6 +37,14 @@ internal class LocalHotspot(
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 val config = value.softApConfiguration
+                val security = when (config.securityType) {
+                    SoftApConfiguration.SECURITY_TYPE_OPEN -> "open"
+                    SoftApConfiguration.SECURITY_TYPE_WPA2_PSK -> "WPA2"
+                    SoftApConfiguration.SECURITY_TYPE_WPA3_SAE_TRANSITION -> "WPA2/WPA3"
+                    SoftApConfiguration.SECURITY_TYPE_WPA3_SAE -> "WPA3"
+                    else -> "type ${config.securityType}"
+                }
+                Diagnostics.log("Hotspot • Security $security • Hidden ${config.isHiddenSsid}")
                 started(config.ssid, config.passphrase)
             } else {
                 val config = value.wifiConfiguration

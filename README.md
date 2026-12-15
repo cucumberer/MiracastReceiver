@@ -2,7 +2,7 @@
 
 This fork builds a Cast+-only receiver from the checked-in Android project. Native Miracast advertisement is disabled. See [the fork’s prereleases](https://github.com/cucumberer/MiracastReceiver/releases) for **CastPlus-Only.apk** and [AGENTS.md](AGENTS.md) for build commands, evidence and the TV test plan.
 
-Enable Cast+ and verify ordinary Wi-Fi first. For the routerless experiment, open **Wi-Fi Direct & diagnostics → Create group on TV**. Join the displayed network in the tablet’s regular Wi-Fi settings, stay connected without internet, then open Wireless Projection. Direct casting and the local hotspot fallback still need hardware verification.
+Enable Cast+ and verify ordinary Wi-Fi first. For routerless casting, open **Wi-Fi Direct & diagnostics → Create group on TV**. Join the displayed network in the tablet’s regular Wi-Fi settings, stay connected without internet, then open Wireless Projection. Build 6 was confirmed to stream native Cast+ picture and sound this way on a Viettel TV360 IP151N and Huawei MatePad 11.5 S. The separate local hotspot and peer invitation modes remain experimental.
 
 ## Upstream documentation
 

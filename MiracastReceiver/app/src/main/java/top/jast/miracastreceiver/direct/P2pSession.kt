@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.WifiP2pConfig
+import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pInfo
 import android.net.wifi.p2p.WifiP2pManager
@@ -14,6 +15,7 @@ import android.net.wifi.p2p.WifiP2pManager.ActionListener
 import android.os.Build
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import top.jast.miracastreceiver.util.Diagnostics
 import java.net.Inet4Address
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
@@ -22,7 +24,7 @@ import kotlin.coroutines.resumeWithException
 
 internal class DirectError(message: String) : Exception(message)
 
-internal class Peer(val name: String, val address: String)
+internal class Peer(val name: String, val address: String, val status: Int, val supportsPbc: Boolean)
 
 // Credentials never enter the event log or a data class's generated toString.
 internal class Group(
@@ -92,7 +94,8 @@ internal class P2pSession(
     override suspend fun peers(): List<Peer> = query { done ->
         manager.requestPeers(channel) { list ->
             done(list?.deviceList.orEmpty().mapIndexed { index, device ->
-                Peer(device.deviceName?.takeIf { it.isNotBlank() } ?: "Peer ${index + 1}", device.deviceAddress.orEmpty())
+                Peer(device.deviceName?.takeIf { it.isNotBlank() } ?: "Peer ${index + 1}",
+                    device.deviceAddress.orEmpty(), device.status, device.wpsPbcSupported())
             }.filter { it.address.isNotBlank() })
         }
     }
@@ -105,9 +108,10 @@ internal class P2pSession(
                 }
                 override fun onFailure(reason: Int) {
                     val message = when (reason) {
+                        WifiP2pManager.ERROR -> "Android rejected the request • No specific reason"
                         WifiP2pManager.BUSY -> "Busy. Check Wi-Fi and retry."
                         WifiP2pManager.P2P_UNSUPPORTED -> "Wi-Fi Direct unsupported"
-                        else -> "Check Wi-Fi, Nearby devices and Location settings."
+                        else -> "Unknown Wi-Fi Direct error"
                     }
                     if (continuation.isActive) continuation.resumeWithException(DirectError("P2P $reason • $message"))
                 }
@@ -118,6 +122,15 @@ internal class P2pSession(
     override suspend fun scan() = action { manager.discoverPeers(channel, it) }
     override suspend fun create() = action { manager.createGroup(channel, it) }
     override suspend fun connect(peer: Peer) {
+        val status = when (peer.status) {
+            WifiP2pDevice.AVAILABLE -> "available"
+            WifiP2pDevice.INVITED -> "invited"
+            WifiP2pDevice.CONNECTED -> "connected"
+            WifiP2pDevice.UNAVAILABLE -> "unavailable"
+            WifiP2pDevice.FAILED -> "failed"
+            else -> "unknown"
+        }
+        Diagnostics.log("P2P connect • Peer $status • Advertises push button ${peer.supportsPbc}")
         val config = WifiP2pConfig().apply {
             deviceAddress = peer.address
             wps.setup = WpsInfo.PBC

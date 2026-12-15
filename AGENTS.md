@@ -21,7 +21,26 @@ Develop `cucumberer/MiracastReceiver` as a Cast+-only Android TV receiver for Hu
 | Negotiated Wi-Fi Direct link | Cast+ discovery failed even after correcting receiver IP detection. |
 | Experimental autonomous group build | App crashed on startup. No device stack trace was available. |
 
-These observations apply to earlier builds. The new APK needs TV testing. Record new results here with the build reference, firmware, network topology, role, interface, address, observed SDK states and whether picture and audio both worked. Never record passwords, PINs or device identifiers.
+## TV360 hardware baseline — Build 6
+
+The owner tested [castplus-v1.2.19-6-1](https://github.com/cucumberer/MiracastReceiver/releases/tag/castplus-v1.2.19-6-1), commit `3a6a17e`. Preserve this APK for rollback. The devices and firmware are listed above.
+
+| Test | Confirmed result |
+| --- | --- |
+| 1. Launch and LAN | Passed. The previous startup failure did not recur. |
+| 2. Create group on TV | **Routerless Cast+ works.** The TV was Group Owner. The MatePad joined through ordinary Wi-Fi and native Cast+ streamed picture and sound. No intermediate hotspot was needed. Use this mode first. |
+| 3. LocalOnlyHotspot | SSID visible. MatePad timed out joining. No additional event appeared on the TV during the attempt. No successful IP connection was reported. |
+| 4. Negotiated Wi-Fi Direct | The photo shows discovery starting at 11:43:45, then two and three peers. At 11:44:01 the invitation failed immediately with `P2P 0`. Wi-Fi and P2P feature flags were true, with SDK default priority, no local IPv4 and `WAITING_NETWORK`. No invitation acceptance or established group was shown. |
+
+The successful group's interface name, IP, exact SDK selection and latency were not reported. Do not assign success to any one SDK change. Test 4 stopped before Cast+ discovery, unlike the older negotiated-link experiment.
+
+### Follow-up and open hypotheses
+
+- Android’s `WifiP2pManager.ERROR` (0) is generic. The photograph cannot establish a permission failure. In [Android 14 WifiP2pServiceImpl](https://android.googlesource.com/platform/packages/modules/Wifi/+/android-14.0.0_r1/service/java/com/android/server/wifi/p2p/WifiP2pServiceImpl.java#3118), inactive-state STOP_DISCOVERY can flush the supplicant peer cache. CONNECT validates the peer and stops discovery internally. Build 6 explicitly stopped discovery just before CONNECT. Loss of peer state is a plausible cause, unconfirmed on Viettel firmware.
+- The follow-up refreshes the peer by address during the active scan and lets CONNECT stop discovery. Expired and disappeared peers require reselection. Explicitly stopping discovery remains appropriate for autonomous group creation. Test 4 again within the 45-second scan and record whether Android accepts the request, whether a group forms, the role, local IPv4 and then Cast+ discovery.
+- Android 14’s public LocalOnlyHotspotCallback reports start, stop and failure of the hotspot itself. There is no per-client association or DHCP callback here. The timeout stage is unknown. Record the security mode and TV interface diagnostics and the last Wi-Fi status on the MatePad. Additional diagnostics do not establish a fix for Test 3.
+
+Record new results here with the build reference, firmware, network topology, role, interface, address, observed SDK states and whether picture and audio both worked. Never record passwords, PINs or device identifiers.
 
 ## Source and crash investigation
 
@@ -71,6 +90,6 @@ python3 ../tools/verify_castplus_apk.py app/build/outputs/apk/debug/*universal*.
 "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify app/build/outputs/apk/debug/*universal*.apk
 ```
 
-- Check `app/build/test-results/testDebugUnitTest/`, `app/build/reports/lint-results-debug.txt` and `app/build/outputs/apk/debug/`. The migration build passed 174 host tests including fake-radio transitions, delayed DHCP, credentials, permissions, interface selection and layout regression tests. Lint passed with warnings. Android tests compiled only. The cloud has no paired TV360 or MatePad. No live casting or CI release was verified here.
+- Check `app/build/test-results/testDebugUnitTest/`, `app/build/reports/lint-results-debug.txt` and `app/build/outputs/apk/debug/`. The migration build passed 174 host tests including fake-radio transitions, delayed DHCP, credentials, permissions, interface selection and layout regression tests. Lint passed with warnings. Android tests compiled only. The cloud has no paired TV360 or MatePad. Build 6 CI and the published APK were verified on GitHub. Live casting results above came from the owner.
 - `tools/verify_castplus_apk.py` checks the source JAR and 22 vendor native files against recorded SHA-256 values before comparing packaged library names for both ARM ABIs. AGP strips symbols. Each ABI should contain 11 vendor libraries and `libcastplus_network_compat.so`. Exclude `libwfdctl.so`, including stale outputs. Legacy host tests in `tools/test_wfdctl.py` exercise simulated sockets only.
 - `.github/workflows/castplus-only.yml` builds the triggering fork commit on source/build/workflow pushes or manual dispatch. Keep the tests, verification, artifact upload and prerelease of `CastPlus-Only.apk` targeting the triggering SHA. No upstream checkout or source patch generation belongs in CI. The automatic release uses the repository token and a debug-signed universal APK. See `MiracastReceiver/app/libs/CASTPLUS-SDK.md` for provenance and unresolved vendor distribution terms before publishing. Never embed keys or tokens.

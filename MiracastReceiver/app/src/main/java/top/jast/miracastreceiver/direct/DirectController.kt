@@ -128,8 +128,23 @@ internal class DirectController(
                 report("Existing group • Disconnect before forming a different group")
                 return@command
             }
-            stopScan()
-            if (peer == null) session.create() else session.connect(peer)
+            if (peer == null) {
+                stopScan()
+                session.create()
+            } else {
+                // AOSP Android 14 STOP_DISCOVERY flushes supplicant peers in InactiveState.
+                // CONNECT stops discovery itself, after validating the peer. Keep the
+                // framework scan intact until that request is accepted.
+                if (scanUntil == 0L || clock() >= scanUntil) {
+                    throw DirectError("Scan expired • Discover peers again")
+                }
+                peers = session.peers()
+                val current = peers.firstOrNull { it.address == peer.address }
+                    ?: throw DirectError("Selected peer disappeared • Choose again or rescan")
+                if (session !== p2p) return@command
+                session.connect(current)
+                clearScan()
+            }
             creating = peer == null
             connectUntil = clock() + if (creating) 30000 else 120000
             report(if (creating) "Request accepted • Waiting for group" else "Invitation sent • Accept on peer")
@@ -138,6 +153,10 @@ internal class DirectController(
 
     private fun stopScan() {
         if (scanUntil != 0L) runCatching { p2p?.stopScan() }
+        clearScan()
+    }
+
+    private fun clearScan() {
         scanUntil = 0L
         peers = emptyList()
     }
@@ -193,9 +212,8 @@ internal class DirectController(
                     val now = clock()
                     if (scanUntil != 0L) {
                         if (now >= scanUntil) {
-                            scanUntil = 0
-                            runCatching { session.stopScan() }
-                            report("Scan finished • ${peers.size} peers")
+                            stopScan()
+                            report("Scan finished • Discover peers to refresh the list")
                         } else {
                             val found = session.peers()
                             if (found.size != peers.size) Diagnostics.log("Peers found • ${found.size}")
@@ -234,10 +252,17 @@ internal class DirectController(
             val before = localLinks()
             val request = LocalHotspot(started = { ssid, password ->
                 report("Hotspot active • Join in ordinary Wi-Fi settings")
+                Diagnostics.log("Android reports hotspot state only • Check join errors on the tablet")
                 monitor?.cancel()
                 monitor = scope.launch {
+                    val startedAt = clock()
+                    var warned = false
                     while (isActive) {
                         val candidate = hotspotLink(before, localLinks())
+                        if (candidate == null && !warned && clock() - startedAt >= 15000) {
+                            warned = true
+                            Diagnostics.log("Hotspot • No unique new wireless IPv4 after 15 seconds")
+                        }
                         details = "Local hotspot • ${candidate ?: "interface uncertain • see diagnostics"}\n" +
                             "SSID  ${ssid ?: "unavailable"}\nPassword  ${password ?: "not provided"}"
                         setLink(candidate)
