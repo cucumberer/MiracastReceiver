@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usb_files">USB फ़ाइलें (MTP → FTP)</string>
+    <string name="usb_start">FTP चालू करें</string>
+    <string name="usb_scan">डिवाइस खोजें</string>
+    <string name="usb_test">गति जाँचें</string>
+    <string name="usb_stop">FTP बंद करें</string>
+    <string name="usb_cancel">रद्द करें</string>
+    <string name="usb_warning">FTP चालू रहने पर इस टीवी का कोई भी ऐप साझा की गई USB फ़ाइलें पढ़ सकता है। काम पूरा होने पर FTP बंद करें।</string>
+    <string name="usb_help">टैबलेट को USB से जोड़ें और फ़ाइल ट्रांसफ़र चुनें। FTP चालू करें और टीवी पर अनुमति दें। प्लेयर में दिखाया गया पता खोलें या गति जाँचने के लिए बड़ी फ़ाइल चुनें।</string>
+</resources>

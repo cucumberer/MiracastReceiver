@@ -141,6 +141,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
+        views.openMtp.setOnClickListener {
+            startActivity(Intent(this, MtpActivity::class.java))
+        }
         views.openDirect.setOnClickListener {
             startActivity(Intent(this, DirectActivity::class.java))
         }

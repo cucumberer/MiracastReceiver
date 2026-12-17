@@ -48,7 +48,7 @@ class NetworkPolicyTest {
         val layouts = File("src/main/res").walk().filter { it.name == "activity_main.xml" }.toList()
         assertTrue(layouts.isNotEmpty())
         val builder = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-        val required = setOf("open_direct", "tv_castplus_status", "tv_status", "startup_progress",
+        val required = setOf("open_direct", "open_mtp", "tv_castplus_status", "tv_status", "startup_progress",
             "button_settings", "tv_device_name", "tv_device_ip")
         layouts.forEach { layout ->
             val elements = builder.parse(layout).getElementsByTagName("*")

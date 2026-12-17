@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usb_files">Файлы USB (MTP → FTP)</string>
+    <string name="usb_start">Запустить FTP</string>
+    <string name="usb_scan">Найти устройства</string>
+    <string name="usb_test">Тест скорости</string>
+    <string name="usb_stop">Остановить FTP</string>
+    <string name="usb_cancel">Отмена</string>
+    <string name="usb_warning">Пока FTP включён, любое приложение на телевизоре может читать общие файлы USB. Остановите FTP после просмотра.</string>
+    <string name="usb_help">Подключите планшет по USB и выберите передачу файлов. Запустите FTP и разрешите доступ на телевизоре. Откройте указанный адрес в плеере или выберите большой файл для теста.</string>
+</resources>

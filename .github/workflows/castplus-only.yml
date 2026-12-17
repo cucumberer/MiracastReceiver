@@ -65,5 +65,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "CastPlus Only - Build ${GITHUB_RUN_NUMBER}" \
-            --notes "Cast+ only. Optional Wi-Fi Direct and local hotspot experiments. No Miracast advertisement. Debug signed." \
+            --notes "Cast+ receiver with optional Wi-Fi Direct and a read-only USB MTP to localhost FTP bridge. Choose USB files to start FTP or run the speed test. Large-file seeking depends on device support. No Miracast advertisement. Debug signed." \
             --prerelease

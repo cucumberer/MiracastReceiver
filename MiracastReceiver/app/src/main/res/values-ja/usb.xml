@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usb_files">USB ファイル (MTP → FTP)</string>
+    <string name="usb_start">FTP を開始</string>
+    <string name="usb_scan">デバイスを検索</string>
+    <string name="usb_test">速度テスト</string>
+    <string name="usb_stop">FTP を停止</string>
+    <string name="usb_cancel">キャンセル</string>
+    <string name="usb_warning">FTP が有効な間、このテレビのすべてのアプリが共有 USB ファイルを読み取れます。使用後は FTP を停止してください。</string>
+    <string name="usb_help">USB でタブレットを接続し、ファイル転送を選択します。FTP を開始し、テレビでアクセスを許可します。プレーヤーで表示されたアドレスを開くか、大きなファイルを選んで速度を測定します。</string>
+</resources>

@@ -16,6 +16,18 @@ If playback stutters, leave the overlay hidden and scroll continuously for about
 
 The report counts gaps of at least 250 ms between video updates, including a freeze at the end. Still images can also cause long gaps. A reported group frequency describes the Wi-Fi Direct group visible to Android. The network rating comes from Huawei when available. Only the latest report is kept locally. Choose **Clear** in that dialog to delete it.
 
+### Play USB files on this TV
+
+The optional **USB files (MTP → FTP)** screen works independently of casting. It reads files from a tablet over a data cable. The tablet can stay offline. No system file picker, root, ADB or storage mount is needed.
+
+1. Connect the unlocked tablet to the TV by USB, select **File transfer** and approve data access. Close other apps using the USB device.
+2. Select **USB files → Start FTP**. Allow USB access on the TV for each device. Use **Scan for devices** for additional devices.
+3. Use **Speed test** to browse the device and select a large movie. The test reads up to 32 MiB sequentially through FTP, then samples other positions, including 4 GiB for larger files. It writes no files. The reported rate and seek times are local measurements, not guaranteed playback performance.
+4. Open a player such as Kodi on this TV. Use **Videos → Files → Add videos → Browse → Add network location**, select FTP, server `127.0.0.1`, the displayed port (21 if omitted, otherwise 2121), username `anonymous`, and passive mode. Browse `MTP_<hash>` → storage → folder. Use a player with ASS support for styled subtitles. Embedded tracks stay inside the original file and adjacent subtitle files are listed separately.
+5. Return to the receiver and select **Stop FTP** when done. The server is read-only and listens only on this TV. **Other apps on the TV can read shared files while it runs.** Disconnecting every device also stops it.
+
+If a device is busy, close other MTP clients, unplug and reconnect, and start again. The tablet must support partial reads for streaming. Files over 4 GiB require a reliable 64-bit size and 64-bit reads. Seek support also depends on the player using FTP resume.
+
 ## Upstream documentation
 
 The original multi-protocol project documentation follows. Its feature list, download links and root instructions apply to upstream.

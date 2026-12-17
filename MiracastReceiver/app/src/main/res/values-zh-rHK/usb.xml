@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usb_files">USB 檔案 (MTP → FTP)</string>
+    <string name="usb_start">啟動 FTP</string>
+    <string name="usb_scan">搜尋裝置</string>
+    <string name="usb_test">速度測試</string>
+    <string name="usb_stop">停止 FTP</string>
+    <string name="usb_cancel">取消</string>
+    <string name="usb_warning">啟用 FTP 時，電視上的任何應用程式都可以讀取共享的 USB 檔案。使用後請停止 FTP。</string>
+    <string name="usb_help">透過 USB 連接平板並選擇檔案傳輸。啟動 FTP 並在電視上允許存取。在播放器中開啟顯示的位址，或選擇大型檔案測試速度。</string>
+</resources>

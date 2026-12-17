@@ -20,6 +20,7 @@ import top.jast.miracastreceiver.castplus.CastPlusReceiver
 import top.jast.miracastreceiver.castplus.CastPlusReceiver.Status
 import top.jast.miracastreceiver.direct.DirectController
 import top.jast.miracastreceiver.direct.Link
+import top.jast.miracastreceiver.mtp.MtpBridge
 import top.jast.miracastreceiver.discovery.DeviceInfoProvider
 import top.jast.miracastreceiver.util.AppLanguage
 import top.jast.miracastreceiver.util.AppSettings
@@ -51,7 +52,10 @@ class CastReceiverService : Service() {
         }
     }
 
+    private val usbBridge = lazy { MtpBridge(applicationContext) }
+
     internal inner class Controls : Binder() {
+        val usb get() = usbBridge.value
         val network get() = direct
         fun retry() = reconcile(force = true)
     }
@@ -84,6 +88,7 @@ class CastReceiverService : Service() {
             PlaybackSessions.stop()
             receiver.stop()
             direct.close()
+            if (usbBridge.isInitialized()) usbBridge.value.stop()
             ReceiverStatus.service = ReceiverStatus.Service.STOPPED
             stopSelf()
             return START_NOT_STICKY
@@ -134,6 +139,7 @@ class CastReceiverService : Service() {
         stopping = true
         AppSettings.unobserve(this, nameListener)
         scope.cancel()
+        if (usbBridge.isInitialized()) usbBridge.value.close()
         direct.close()
         receiver.stop()
         ReceiverStatus.service = ReceiverStatus.Service.STOPPED

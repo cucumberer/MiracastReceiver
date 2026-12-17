@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usb_files">Archivos USB (MTP → FTP)</string>
+    <string name="usb_start">Iniciar FTP</string>
+    <string name="usb_scan">Buscar dispositivos</string>
+    <string name="usb_test">Prueba de velocidad</string>
+    <string name="usb_stop">Detener FTP</string>
+    <string name="usb_cancel">Cancelar</string>
+    <string name="usb_warning">Mientras FTP esté activo, cualquier aplicación de este televisor podrá leer los archivos USB compartidos. Detén FTP al terminar.</string>
+    <string name="usb_help">Conecta la tableta por USB y selecciona Transferir archivos. Inicia FTP y permite el acceso en el televisor. Abre la dirección en un reproductor o elige un archivo grande para la prueba.</string>
+</resources>

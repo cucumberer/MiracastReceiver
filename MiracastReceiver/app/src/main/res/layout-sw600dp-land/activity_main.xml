@@ -23,6 +23,10 @@
         android:id="@+id/open_direct"
         style="@style/NetworkAction"
         android:text="@string/direct_button" />
+    <TextView
+        android:id="@+id/open_mtp"
+        style="@style/NetworkAction"
+        android:text="@string/usb_files" />
 </LinearLayout>
         </LinearLayout>
     </ScrollView>

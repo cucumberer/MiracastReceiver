@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usb_files">USB files (MTP → FTP)</string>
+    <string name="usb_start">Start FTP</string>
+    <string name="usb_scan">Scan for devices</string>
+    <string name="usb_test">Speed test</string>
+    <string name="usb_stop">Stop FTP</string>
+    <string name="usb_cancel">Cancel</string>
+    <string name="usb_warning">Any app on this TV can read shared USB files while FTP is on. Stop FTP when finished.</string>
+    <string name="usb_help">Connect the tablet by USB and select File transfer. Start FTP and allow access on the TV. Open the displayed address in a player or choose a large file for the speed test.</string>
+</resources>
