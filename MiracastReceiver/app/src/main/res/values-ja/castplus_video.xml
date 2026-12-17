@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="castplus_video">Cast+ の映像</string>
+    <string name="castplus_resolution">解像度の上限</string>
+    <string name="castplus_bitrate">目標ビットレート</string>
+    <string name="castplus_stats">ライブ統計</string>
+    <string name="castplus_60">60 FPS（試験機能）</string>
+    <string name="castplus_on_start">開始時に表示</string>
+    <string name="castplus_on_demand">必要なときに表示</string>
+    <string name="castplus_preview">次回の要求  •  %1$s</string>
+    <string name="castplus_limited">この解像度では 60 FPS を利用できません。解像度を下げてください。</string>
+    <string name="castplus_hint">テレビの出力とデコーダーに応じて要求値が制限されます。実際の映像は送信側が決定します。再生中に左キーで統計の表示を切り替えます。</string>
+    <string name="castplus_defaults">初期値</string>
+    <string name="castplus_save">保存</string>
+    <string name="castplus_saved">次回の Cast+ 接続用に保存しました。</string>
+    <string name="castplus_save_failed">設定を保存しましたが、SDK が要求を拒否しました。診断を確認し、Cast+ の検出をやり直してください。</string>
+    <string name="castplus_stream_pending">解像度を取得中</string>
+    <string name="castplus_live">映像  •  %1$s  •  描画 %2$s FPS\n要求  •  %3$s</string>
+</resources>

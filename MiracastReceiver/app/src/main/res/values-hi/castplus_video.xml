@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="castplus_video">Cast+ वीडियो</string>
+    <string name="castplus_resolution">अधिकतम रिज़ॉल्यूशन</string>
+    <string name="castplus_bitrate">लक्ष्य बिटरेट</string>
+    <string name="castplus_stats">लाइव आँकड़े</string>
+    <string name="castplus_60">60 FPS (प्रयोगात्मक)</string>
+    <string name="castplus_on_start">शुरुआत में दिखाएँ</string>
+    <string name="castplus_on_demand">ज़रूरत पर</string>
+    <string name="castplus_preview">अगला अनुरोध  •  %1$s</string>
+    <string name="castplus_limited">इस रिज़ॉल्यूशन पर 60 FPS उपलब्ध नहीं है। कम रिज़ॉल्यूशन आज़माएँ।</string>
+    <string name="castplus_hint">टीवी आउटपुट और डिकोडर अनुरोध की सीमा तय करते हैं। स्ट्रीम भेजने वाला डिवाइस उसका फ़ॉर्मैट चुनता है। आँकड़े दिखाने या छिपाने के लिए वीडियो चलाते समय बायाँ बटन दबाएँ।</string>
+    <string name="castplus_defaults">डिफ़ॉल्ट</string>
+    <string name="castplus_save">सहेजें</string>
+    <string name="castplus_saved">अगले Cast+ कनेक्शन के लिए सेटिंग सहेजी गई।</string>
+    <string name="castplus_save_failed">सेटिंग सहेजी गई। SDK ने अनुरोध अस्वीकार कर दिया। डायग्नोस्टिक्स देखें और Cast+ की खोज दोबारा करें।</string>
+    <string name="castplus_stream_pending">आकार की प्रतीक्षा है</string>
+    <string name="castplus_live">स्ट्रीम  •  %1$s  •  स्क्रीन पर %2$s FPS\nअनुरोध  •  %3$s</string>
+</resources>

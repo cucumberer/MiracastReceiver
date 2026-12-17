@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="castplus_video">Cast+ video</string>
+    <string name="castplus_resolution">Resolution limit</string>
+    <string name="castplus_bitrate">Target bitrate</string>
+    <string name="castplus_stats">Live stats</string>
+    <string name="castplus_4k" translatable="false">4K (2160p)</string>
+    <string name="castplus_60">60 FPS (experimental)</string>
+    <string name="castplus_on_start">Show at start</string>
+    <string name="castplus_on_demand">On demand</string>
+    <string name="castplus_option" translatable="false">%1$s  •  %2$s</string>
+    <string name="castplus_preview">Next request  •  %1$s</string>
+    <string name="castplus_limited">60 FPS is unavailable at this size. Try a lower resolution.</string>
+    <string name="castplus_hint">The TV output and decoder limit the request. The sender chooses the stream. Press Left during playback to toggle live stats.</string>
+    <string name="castplus_defaults">Defaults</string>
+    <string name="castplus_save">Save</string>
+    <string name="castplus_saved">Saved for the next Cast+ connection.</string>
+    <string name="castplus_save_failed">Settings saved. The SDK rejected the request. Check diagnostics and retry Cast+ discovery.</string>
+    <string name="castplus_stream_pending">Size pending</string>
+    <string name="castplus_live">Stream  •  %1$s  •  %2$s FPS rendered\nRequested  •  %3$s</string>
+</resources>

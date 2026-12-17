@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="castplus_video">Vídeo de Cast+</string>
+    <string name="castplus_resolution">Resolución máxima</string>
+    <string name="castplus_bitrate">Tasa de bits objetivo</string>
+    <string name="castplus_stats">Estadísticas en vivo</string>
+    <string name="castplus_60">60 FPS (experimental)</string>
+    <string name="castplus_on_start">Mostrar al iniciar</string>
+    <string name="castplus_on_demand">A petición</string>
+    <string name="castplus_preview">Próxima solicitud  •  %1$s</string>
+    <string name="castplus_limited">60 FPS no disponibles a este tamaño. Prueba una resolución menor.</string>
+    <string name="castplus_hint">La salida de TV y el decodificador limitan la solicitud. El emisor elige el formato final. Pulsa Izquierda durante la reproducción para mostrar u ocultar las estadísticas.</string>
+    <string name="castplus_defaults">Restablecer</string>
+    <string name="castplus_save">Guardar</string>
+    <string name="castplus_saved">Se aplicará en la próxima conexión de Cast+.</string>
+    <string name="castplus_save_failed">Ajustes guardados. El SDK rechazó la solicitud. Consulta el diagnóstico y vuelve a buscar dispositivos Cast+.</string>
+    <string name="castplus_stream_pending">Tamaño pendiente</string>
+    <string name="castplus_live">Vídeo  •  %1$s  •  %2$s FPS en pantalla\nSolicitud  •  %3$s</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="castplus_video">วิดีโอ Cast+</string>
+    <string name="castplus_resolution">ความละเอียดสูงสุด</string>
+    <string name="castplus_bitrate">บิตเรตเป้าหมาย</string>
+    <string name="castplus_stats">สถิติสด</string>
+    <string name="castplus_60">60 FPS (ทดลอง)</string>
+    <string name="castplus_on_start">แสดงเมื่อเริ่ม</string>
+    <string name="castplus_on_demand">เมื่อเรียกดู</string>
+    <string name="castplus_preview">คำขอครั้งถัดไป  •  %1$s</string>
+    <string name="castplus_limited">ความละเอียดนี้ไม่รองรับ 60 FPS ลองลดความละเอียดลง</string>
+    <string name="castplus_hint">เอาต์พุตทีวีและตัวถอดรหัสจำกัดค่าที่ขอ อุปกรณ์ส่งจะเลือกสตรีมจริง กดปุ่มซ้ายระหว่างเล่นเพื่อแสดงหรือซ่อนสถิติ</string>
+    <string name="castplus_defaults">ค่าเริ่มต้น</string>
+    <string name="castplus_save">บันทึก</string>
+    <string name="castplus_saved">บันทึกสำหรับการเชื่อมต่อ Cast+ ครั้งถัดไปแล้ว</string>
+    <string name="castplus_save_failed">บันทึกการตั้งค่าแล้ว แต่ SDK ปฏิเสธคำขอ ตรวจสอบการวินิจฉัยและค้นหา Cast+ อีกครั้ง</string>
+    <string name="castplus_stream_pending">กำลังรอขนาด</string>
+    <string name="castplus_live">สตรีม  •  %1$s  •  แสดงผล %2$s FPS\nคำขอ  •  %3$s</string>
+</resources>

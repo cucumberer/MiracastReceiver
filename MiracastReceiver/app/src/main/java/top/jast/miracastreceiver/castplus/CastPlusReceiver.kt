@@ -24,13 +24,21 @@ import java.util.UUID
 import top.jast.miracastreceiver.service.PlaybackSessions
 import top.jast.miracastreceiver.service.PlaybackSessionManager.Source
 
+internal fun CastPlusVideoProfile.toCapability() =
+    HiSightCapability(screenWidth, screenHeight, videoWidth, videoHeight).apply {
+        videoFps = fps
+        videoBitrate = bitrate
+        setIsSupportRemoteCtrl(false)
+    }
+
 /** Main-thread adapter to the unmodified Huawei SDK. SDK callbacks never log PINs or device IDs. */
 class CastPlusReceiver(private val context: Context) {
     enum class Status { OFF, UNSUPPORTED, PERMISSION_REQUIRED, STARTING, READY, PAIRING,
         CONNECTING, PLAYING, PAUSED, DISCONNECTING, ERROR }
     data class Request(val token: String, val name: String, val pin: String, val accepted: Boolean = false)
     data class State(val status: Status = Status.OFF, val session: String? = null,
-        val name: String = "", val request: Request? = null, val width: Int = 0, val height: Int = 0)
+        val name: String = "", val request: Request? = null, val width: Int = 0, val height: Int = 0,
+        val requestedVideo: String = "")
     companion object {
         const val TOKEN = "castplus_session"
         @Volatile var current: CastPlusReceiver? = null
@@ -54,24 +62,28 @@ class CastPlusReceiver(private val context: Context) {
     private var displayProfile: CastPlusVideoProfile? = null
 
     /** Updates the SDK's capability cache for the next connection; does not tear down playback. */
-    fun updateDisplayOrientation(): Boolean {
+    fun updateVideoCapability(): Boolean {
         if (!enabled || client == null) return false
-        val (width, height) = castPlusDisplaySize(context)
-        val profile = castPlusVideoProfile(width, height, AppSettings.getCastPlusRotation(context))
-        if (profile == displayProfile) return true
-        val capability = HiSightCapability(profile.screenWidth, profile.screenHeight,
-            profile.videoWidth, profile.videoHeight).apply {
-            videoFps = 30
-            videoBitrate = profile.bitrate
-            setIsSupportRemoteCtrl(false)
-        }
-        if (call { client?.setCapability(capability) } != true) {
-            Timber.w("Cast+ display capability update rejected")
-            return false
+        val settings = AppSettings.castPlusVideo(context)
+        val capabilities = CastPlusVideoCapabilities(context)
+        var rejected = false
+        val profile = declareVideoProfile(settings, capabilities::profile) { candidate ->
+            if (candidate == displayProfile) return@declareVideoProfile true
+            val accepted = call { client?.setCapability(candidate.toCapability()) } == true
+            if (!accepted) {
+                Diagnostics.log("SDK rejected video • ${candidate.description}")
+                rejected = true
+            }
+            accepted
+        } ?: return false
+        if (rejected || profile != displayProfile) {
+            if (settings.fps != profile.fps && !rejected) {
+                Diagnostics.log("Decoder did not report 60 FPS at this size • Using 30 FPS")
+            }
+            val label = if (rejected) "Fallback request" else "Video request"
+            Diagnostics.log("$label • ${profile.description}")
         }
         displayProfile = profile
-        Timber.i("Cast+ declared screen=%dx%d, video=%dx%d at 30fps, bitrate=%d",
-            profile.screenWidth, profile.screenHeight, profile.videoWidth, profile.videoHeight, profile.bitrate)
         return true
     }
 
@@ -154,7 +166,7 @@ class CastPlusReceiver(private val context: Context) {
         Timber.d("Cast+ event: %d", id)
         when (id) {
             Constant.EVENT_ID_SERVICE_BIND_SUCCESS -> {
-                if (!updateDisplayOrientation() ||
+                if (!updateVideoCapability() ||
                     call { client!!.setDiscoverable(true, discoveryInfo(DeviceInfoProvider(context).getDeviceName())) } != true ||
                     call { client!!.setAuthMode(AuthInfo(AuthInfo.AUTH_MODE_GENERIC)) } != true) {
                     fail("Cast+ capability or discovery rejected")
@@ -180,12 +192,11 @@ class CastPlusReceiver(private val context: Context) {
                 if (departed != null && device != null && departed != device?.deviceId) return
                 // Do not accept a new session until teardown completes (or the SDK is rebound).
                 clearSession()
-                updateDisplayOrientation()
+                updateVideoCapability()
                 mutableState.value = State(Status.READY)
             }
             Constant.EVENT_ID_RESOLUTION_UPDATE -> if (gate.token != null && info != null) {
-                Timber.i("Cast+ negotiated video: %dx%d", info.videoWidth, info.videoHeight)
-                mutableState.value = state.value.copy(width = info.videoWidth, height = info.videoHeight)
+                updateVideoSize(info)
             }
         }
     }
@@ -224,6 +235,15 @@ class CastPlusReceiver(private val context: Context) {
         else end()
     }
 
+    private fun updateVideoSize(info: DisplayInfo) {
+        val width = info.videoWidth
+        val height = info.videoHeight
+        if (width <= 0 || height <= 0) return
+        if (width == state.value.width && height == state.value.height) return
+        Diagnostics.log("Cast+ stream • $width × $height")
+        mutableState.value = state.value.copy(width = width, height = height)
+    }
+
     private fun connected(info: DisplayInfo?) {
         val remote = info?.projectionDevice ?: return
         if (device?.deviceId == remote.deviceId && gate.token != null) return
@@ -234,8 +254,10 @@ class CastPlusReceiver(private val context: Context) {
         device = remote; pendingDevice = null
         val token = UUID.randomUUID().toString()
         gate.begin(token)
+        // Rotation can update the next request while this session is playing.
         mutableState.value = State(Status.CONNECTING, token, remote.deviceName.orEmpty(),
-            width = info.videoWidth, height = info.videoHeight)
+            requestedVideo = displayProfile?.description.orEmpty())
+        updateVideoSize(info)
         try {
             val owner = PlaybackSessions.begin(context, Source.CAST_PLUS) { end(token) } ?: return
             playbackSessionId = owner.id

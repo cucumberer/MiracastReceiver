@@ -70,6 +70,15 @@ Confirmed by inspecting the bundled JAR with JDK 17 `javap -p -c` and the compil
 
 Hypotheses to test on hardware — an unexpected P2P interface name, concurrent LAN preference, OEM priority, broadcast timing, multicast filtering or sender network policy may explain discovery failure. A ready SDK means the request was accepted. It does not prove which interface native sockets used or that the tablet discovered the TV. A successful P2P link alone does not demonstrate Cast+.
 
+## Cast+ video requests and measurements
+
+- The owner confirmed picture and sound on Build 6. No negotiated dimensions, measured frame rate or bitrate were recorded. Build 7 (`f5f0a4b`) was published for peer and hotspot investigation. Hardware results for its changes are pending.
+- `javap -p -c` on the checked-in JAR shows that the embedded HiSight manager validates nonzero FPS from 30 through 60 and nonzero target bitrate from 500,000 through 20,000,000 bits/s. It caches the capability for the connection. `DisplayInfo` exposes video width and height. Actual source FPS and bitrate remain unknown. Accepting a request does not guarantee playback at that rate.
+- Open **Cast+ video** in the gear menu or Direct screen. Preserve the existing automatic selection, 30 FPS and automatic bitrate (5,242,880 / 10,000,000 / 16,000,000 / 20,000,000 bps by pixel count). Stats default to on demand. Settings are saved together and used on the next connection. The dialog does not stop Cast+ or change networks.
+- `castplus/CastPlusVideoProfile.kt` bounds manual choices to the TV display mode and the selected 16:9 box, retaining aspect ratio and rotation. Prefer resolution, then request 60 only when an AVC decoder reports support for that size and rate. The alternative is 30 FPS at that size. The SDK rejection path tries 30 FPS, automatic bitrate at the chosen resolution, then the original defaults, skipping duplicate requests. A manual bitrate is a target in whole Mbps from 1 to 20. The preview is a local calculation.
+- `ui/CastPlusPlayerActivity.kt` toggles live stats with Left or Info. The requested profile is captured at connection time. Stream size comes from SDK connection and resolution events. Rendered FPS estimates TextureView updates per elapsed second while visible and playing. Callback coalescing, static content and display refresh can affect it. No access to encoded frame counts or measured transport bitrate is implied.
+- On the working TV group, check Auto first. Capture both stats lines during continuous scrolling. Reconnect at 1080p, 30 FPS, Auto bitrate, then change only FPS to 60. Compare the preview, request, reported size, rendered FPS, lag, sound and stability. Test one bitrate change separately. Use **Defaults → Save**, reconnect, then check LAN. The new options and performance remain unverified on this TV and MatePad.
+
 ## Remote-only test sequence
 
 1. Keep the last working LAN APK. Debug keys can differ between CI runs and cloud builds. If Android rejects an update, a clean install may be necessary. Uninstalling clears preferences and crash reports. Photograph diagnostic text first, excluding credentials.

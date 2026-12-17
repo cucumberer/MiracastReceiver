@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="castplus_video">Cast+ 동영상</string>
+    <string name="castplus_resolution">최대 해상도</string>
+    <string name="castplus_bitrate">목표 비트 전송률</string>
+    <string name="castplus_stats">실시간 통계</string>
+    <string name="castplus_60">60 FPS (실험적)</string>
+    <string name="castplus_on_start">시작할 때 표시</string>
+    <string name="castplus_on_demand">필요할 때 표시</string>
+    <string name="castplus_preview">다음 요청  •  %1$s</string>
+    <string name="castplus_limited">이 해상도에서는 60 FPS를 사용할 수 없습니다. 해상도를 낮춰 보세요.</string>
+    <string name="castplus_hint">TV 출력과 디코더에 따라 요청 값이 제한됩니다. 송신 기기가 실제 스트림을 결정합니다. 재생 중 왼쪽 버튼으로 통계를 표시하거나 숨길 수 있습니다.</string>
+    <string name="castplus_defaults">기본값</string>
+    <string name="castplus_save">저장</string>
+    <string name="castplus_saved">다음 Cast+ 연결에 사용할 설정을 저장했습니다.</string>
+    <string name="castplus_save_failed">설정을 저장했지만 SDK가 요청을 거부했습니다. 진단을 확인하고 Cast+ 검색을 다시 시도하세요.</string>
+    <string name="castplus_stream_pending">해상도 확인 중</string>
+    <string name="castplus_live">스트림  •  %1$s  •  렌더링 %2$s FPS\n요청  •  %3$s</string>
+</resources>

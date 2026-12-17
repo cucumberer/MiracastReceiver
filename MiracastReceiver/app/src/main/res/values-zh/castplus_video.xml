@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="castplus_video">Cast+ 视频</string>
+    <string name="castplus_resolution">分辨率上限</string>
+    <string name="castplus_bitrate">目标码率</string>
+    <string name="castplus_stats">实时统计</string>
+    <string name="castplus_60">60 FPS（实验性）</string>
+    <string name="castplus_on_start">开始时显示</string>
+    <string name="castplus_on_demand">按需显示</string>
+    <string name="castplus_preview">下次请求  •  %1$s</string>
+    <string name="castplus_limited">当前分辨率不支持 60 FPS。请尝试降低分辨率。</string>
+    <string name="castplus_hint">电视输出和解码器限制请求参数。实际视频流由发送端决定。播放时按左键可显示或隐藏统计信息。</string>
+    <string name="castplus_defaults">恢复默认</string>
+    <string name="castplus_save">保存</string>
+    <string name="castplus_saved">设置已保存，下次连接 Cast+ 时生效。</string>
+    <string name="castplus_save_failed">设置已保存，但 SDK 拒绝了请求。请检查诊断信息并重新启动 Cast+ 发现。</string>
+    <string name="castplus_stream_pending">等待分辨率</string>
+    <string name="castplus_live">视频流  •  %1$s  •  渲染 %2$s FPS\n请求  •  %3$s</string>
+</resources>

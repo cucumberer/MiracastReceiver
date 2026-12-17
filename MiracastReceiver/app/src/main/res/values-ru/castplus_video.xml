@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="castplus_video">Видео Cast+</string>
+    <string name="castplus_resolution">Максимальное разрешение</string>
+    <string name="castplus_bitrate">Целевой битрейт</string>
+    <string name="castplus_stats">Статистика</string>
+    <string name="castplus_60">60 FPS (экспериментально)</string>
+    <string name="castplus_on_start">При запуске</string>
+    <string name="castplus_on_demand">По запросу</string>
+    <string name="castplus_preview">Следующий запрос  •  %1$s</string>
+    <string name="castplus_limited">60 FPS недоступны при таком разрешении. Попробуйте уменьшить его.</string>
+    <string name="castplus_hint">Запрос зависит от видеовыхода ТВ и декодера. Параметры потока выбирает отправитель. Во время просмотра нажмите «Влево», чтобы показать или скрыть статистику.</string>
+    <string name="castplus_defaults">Сброс</string>
+    <string name="castplus_save">Сохранить</string>
+    <string name="castplus_saved">Настройки сохранены для следующего подключения Cast+.</string>
+    <string name="castplus_save_failed">Настройки сохранены. SDK отклонил запрос. Проверьте диагностику и повторите поиск Cast+.</string>
+    <string name="castplus_stream_pending">Ожидание размера</string>
+    <string name="castplus_live">Поток  •  %1$s  •  На экране %2$s FPS\nЗапрос  •  %3$s</string>
+</resources>

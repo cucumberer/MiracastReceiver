@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="castplus_video">Cast+ 影片</string>
+    <string name="castplus_resolution">解析度上限</string>
+    <string name="castplus_bitrate">目標位元速率</string>
+    <string name="castplus_stats">即時統計</string>
+    <string name="castplus_60">60 FPS（實驗性）</string>
+    <string name="castplus_on_start">開始時顯示</string>
+    <string name="castplus_on_demand">按需顯示</string>
+    <string name="castplus_preview">下次要求  •  %1$s</string>
+    <string name="castplus_limited">此解析度不支援 60 FPS。請嘗試降低解析度。</string>
+    <string name="castplus_hint">電視輸出和解碼器會限制要求的參數。實際串流由傳送端決定。播放時按左鍵可顯示或隱藏統計資訊。</string>
+    <string name="castplus_defaults">還原預設</string>
+    <string name="castplus_save">儲存</string>
+    <string name="castplus_saved">設定已儲存，下次連線至 Cast+ 時生效。</string>
+    <string name="castplus_save_failed">設定已儲存，但 SDK 拒絕了要求。請檢查診斷資訊並重試 Cast+ 探索。</string>
+    <string name="castplus_stream_pending">等待解析度</string>
+    <string name="castplus_live">串流  •  %1$s  •  算繪 %2$s FPS\n要求  •  %3$s</string>
+</resources>

@@ -71,6 +71,7 @@ class DirectActivity : AppCompatActivity() {
         views = ActivityDirectBinding.inflate(layoutInflater)
         setContentView(views.root)
         views.create.setOnClickListener { networkAction { create() } }
+        views.video.setOnClickListener { CastPlusVideoDialog().show(supportFragmentManager, "video") }
         views.refresh.setOnClickListener { networkAction { refresh() } }
         views.scan.setOnClickListener { networkAction { scan() } }
         views.pick.setOnClickListener { choosePeer() }

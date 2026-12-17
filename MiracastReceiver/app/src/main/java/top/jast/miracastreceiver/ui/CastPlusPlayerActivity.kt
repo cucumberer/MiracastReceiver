@@ -1,6 +1,7 @@
 package top.jast.miracastreceiver.ui
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.graphics.SurfaceTexture
 import android.view.Gravity
 import android.view.Surface
@@ -20,12 +21,17 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import top.jast.miracastreceiver.R
 import top.jast.miracastreceiver.castplus.CastPlusReceiver
+import top.jast.miracastreceiver.castplus.RenderedFrameRate
 import top.jast.miracastreceiver.util.applyVideoTextureTransform
 import top.jast.miracastreceiver.util.AppSettings
 import android.content.Intent
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import java.util.Locale
 
 /** Cast+ owns this Surface; legacy mirrors and ExoPlayer cannot replace its output. */
 class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureListener {
@@ -46,10 +52,14 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
     private var rotationDegrees = 0
     private lateinit var rotateButton: ImageButton
     private var rotateButtonHideJob: Job? = null
+    private val showStats = MutableStateFlow(false)
+    private val surfaceReady = MutableStateFlow(false)
+    private var meter: RenderedFrameRate? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         rotationDegrees = savedInstanceState?.getInt("castplus_rotation") ?: AppSettings.getCastPlusRotation(this)
+        showStats.value = savedInstanceState?.getBoolean("castplus_stats") ?: AppSettings.castPlusVideo(this).showStats
         token = intent.getStringExtra(CastPlusReceiver.TOKEN)
         receiver = CastPlusReceiver.current
         if (token == null || receiver?.state?.value?.session != token) { finish(); return }
@@ -65,12 +75,25 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
             text = getString(R.string.castplus_connecting)
         }
         root.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        val stats = TextView(this).apply {
+            visibility = View.GONE
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(0xCC0B0F19.toInt())
+            textSize = 16f
+            val padding = (10 * resources.displayMetrics.density).toInt()
+            setPadding(padding, padding, padding, padding)
+            layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+                marginStart = 2 * padding
+                topMargin = 2 * padding
+            }
+        }
+        root.addView(stats)
         layoutInflater.inflate(R.layout.rotate_overlay_button, root, true)
         rotateButton = root.findViewById(R.id.btn_rotate_overlay)
         rotateButton.setOnClickListener {
                 rotationDegrees = (rotationDegrees + 90) % 360
                 AppSettings.setCastPlusRotation(this@CastPlusPlayerActivity, rotationDegrees)
-                val updated = receiver?.updateDisplayOrientation() == true
+                val updated = receiver?.updateVideoCapability() == true
                 Toast.makeText(this@CastPlusPlayerActivity,
                     if (updated) R.string.castplus_resolution_reconnect else R.string.castplus_resolution_failed,
                     Toast.LENGTH_LONG).show()
@@ -78,12 +101,15 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
                 showRotateButton(focus = false)
         }
         setContentView(root)
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitSurface() }
+        root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) fitSurface()
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = exit()
         })
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { monitorStats(stats) }
                 receiver!!.state.collect { state ->
                     if (state.session != token) { finish(); return@collect }
                     width = state.width; height = state.height
@@ -91,6 +117,30 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
                     status.visibility = if (state.status == CastPlusReceiver.Status.PLAYING)
                         android.view.View.GONE else android.view.View.VISIBLE
                 }
+            }
+        }
+    }
+
+    private suspend fun monitorStats(view: TextView) {
+        combine(receiver!!.state, showStats, surfaceReady) { state, enabled, ready ->
+            state.takeIf { enabled && ready && it.session == token && it.status == CastPlusReceiver.Status.PLAYING }
+        }.collectLatest { state ->
+            if (state == null) return@collectLatest
+            val size = if (state.width > 0 && state.height > 0) "${state.width} × ${state.height}"
+                else getString(R.string.castplus_stream_pending)
+            val counter = RenderedFrameRate(SystemClock.elapsedRealtime())
+            meter = counter
+            view.visibility = View.VISIBLE
+            try {
+                var rate = "—"
+                while (true) {
+                    view.text = getString(R.string.castplus_live, size, rate, state.requestedVideo.ifBlank { "—" })
+                    delay(1000)
+                    counter.sample(SystemClock.elapsedRealtime())?.let { rate = String.format(Locale.US, "%.1f", it) }
+                }
+            } finally {
+                meter = null
+                view.visibility = View.GONE
             }
         }
     }
@@ -112,6 +162,10 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_INFO) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) showStats.value = !showStats.value
+            return true
+        }
         if (::rotateButton.isInitialized && event.action == KeyEvent.ACTION_DOWN &&
             event.keyCode in ROTATE_REVEAL_KEYS) {
             val alreadyFocused = rotateButton.visibility == View.VISIBLE && rotateButton.isFocused
@@ -129,12 +183,16 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
         surface?.release()
         surface = Surface(texture)
+        surfaceReady.value = true
         fitSurface()
         token?.let { receiver?.setSurface(it, surface) }
     }
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = fitSurface()
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        meter?.onFrame()
+    }
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        surfaceReady.value = false
         token?.let { receiver?.setSurface(it, null) }
         surface?.release()
         surface = null
@@ -142,6 +200,7 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("castplus_rotation", rotationDegrees)
+        outState.putBoolean("castplus_stats", showStats.value)
         super.onSaveInstanceState(outState)
     }
     override fun onStart() {

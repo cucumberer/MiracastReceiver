@@ -1,6 +1,7 @@
 package top.jast.miracastreceiver.util
 
 import android.content.Context
+import top.jast.miracastreceiver.castplus.CastPlusVideoSettings
 
 /**
  * 应用设置（用户可在主界面里改的开关）。
@@ -26,6 +27,20 @@ object AppSettings {
     }
 
     fun getCastPlusRotation(context: Context): Int = prefs(context).getInt("castplus_rotation", 0)
+
+    internal fun castPlusVideo(context: Context): CastPlusVideoSettings = with(prefs(context)) {
+        CastPlusVideoSettings.fromStored(getInt("castplus_resolution", 0), getInt("castplus_fps", 30),
+            getInt("castplus_mbps", 0), getBoolean("castplus_stats", false))
+    }
+
+    internal fun setCastPlusVideo(context: Context, settings: CastPlusVideoSettings) {
+        prefs(context).edit()
+            .putInt("castplus_resolution", settings.resolution)
+            .putInt("castplus_fps", settings.fps)
+            .putInt("castplus_mbps", settings.bitrateMbps)
+            .putBoolean("castplus_stats", settings.showStats)
+            .apply()
+    }
 
     fun setCastPlusRotation(context: Context, rotation: Int) {
         require(rotation in listOf(0, 90, 180, 270))

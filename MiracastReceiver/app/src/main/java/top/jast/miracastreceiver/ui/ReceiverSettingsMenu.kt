@@ -112,6 +112,10 @@ class ReceiverSettingsMenu(
             AppSettings.setCastPlusEnabled(activity, it)
             castPlusChanged(it)
         }
+        content.addView(row(activity.getString(R.string.castplus_video)) {
+            close()
+            CastPlusVideoDialog().show(activity.supportFragmentManager, "video")
+        })
         divider()
 
         val languages = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }

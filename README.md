@@ -4,6 +4,14 @@ This fork builds a Cast+-only receiver from the checked-in Android project. Nati
 
 Enable Cast+ and verify ordinary Wi-Fi first. For routerless casting, open **Wi-Fi Direct & diagnostics → Create group on TV**. Join the displayed network in the tablet’s regular Wi-Fi settings, stay connected without internet, then open Wireless Projection. Build 6 was confirmed to stream native Cast+ picture and sound this way on a Viettel TV360 IP151N and Huawei MatePad 11.5 S. The separate local hotspot and peer invitation modes remain experimental.
 
+### Cast+ video
+
+Open **Settings → Cast+ video** or **Wi-Fi Direct & diagnostics → Cast+ video**. The defaults are Auto resolution, 30 FPS, Auto bitrate and stats on demand. **Defaults** restores these choices in the dialog. Choose **Save**, then reconnect Wireless Projection. You can leave the TV’s Wi-Fi group running.
+
+- Set a resolution limit of 720p, 1080p, 1440p or 4K. The preview accounts for the current TV output and H.264 decoder. The sender can deliver a smaller stream.
+- Try **60 FPS (experimental)**. If the preview stays at 30 FPS, try a lower resolution. You can also choose a target bitrate from 1 to 20 Mbps in 1 Mbps steps.
+- Press **Left** or **Info** during playback to toggle live stats. **Stream** shows the size reported by Huawei and how often the video texture updates. **Requested** shows the resolution, FPS and target bitrate sent to the SDK for that session. Move or scroll on the tablet to test motion. A static screen may update infrequently.
+
 ## Upstream documentation
 
 The original multi-protocol project documentation follows. Its feature list, download links and root instructions apply to upstream.
