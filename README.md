@@ -12,6 +12,10 @@ Open **Settings → Cast+ video** or **Wi-Fi Direct & diagnostics → Cast+ vide
 - Try **60 FPS (experimental)**. If the preview stays at 30 FPS, try a lower resolution. You can also choose a target bitrate from 1 to 20 Mbps in 1 Mbps steps.
 - Press **Left** or **Info** during playback to toggle live stats. **Stream** shows the size reported by Huawei and how often the video texture updates. **Requested** shows the resolution, FPS and target bitrate sent to the SDK for that session. Move or scroll on the tablet to test motion. A static screen may update infrequently.
 
+If playback stutters, leave the overlay hidden and scroll continuously for about 20 seconds. Stop Wireless Projection and open **Wi-Fi Direct & diagnostics → Last playback** on the TV. Reopen the app first if it returned to the TV home screen. The report stays still and contains no Wi-Fi credentials. You can read out the average FPS and longest gap without taking a photo.
+
+The report counts gaps of at least 250 ms between video updates, including a freeze at the end. Still images can also cause long gaps. A reported group frequency describes the Wi-Fi Direct group visible to Android. The network rating comes from Huawei when available. Only the latest report is kept locally. Choose **Clear** in that dialog to delete it.
+
 ## Upstream documentation
 
 The original multi-protocol project documentation follows. Its feature list, download links and root instructions apply to upstream.

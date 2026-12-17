@@ -27,6 +27,8 @@ internal class DirectController(
     private var busy = false
     private var link: Link? = null
     private var groupActive = false
+    var groupFrequencyMHz: Int? = null
+        private set
     private var lastGroup = ""
     var peers: List<Peer> = emptyList()
         private set
@@ -164,6 +166,7 @@ internal class DirectController(
     private suspend fun readGroup(session: P2pRadio) {
         val group = session.group()
         if (session !== p2p) return
+        groupFrequencyMHz = group?.frequencyMHz
         if (group == null) {
             if (groupActive) report("Group disconnected")
             groupActive = false
@@ -179,7 +182,7 @@ internal class DirectController(
         val role = if (owner) "Group Owner" else "P2P client"
         val address = local?.ip ?: ownerIp?.takeIf { owner } ?: "waiting for IPv4"
         val summary = "$role • ${name ?: local?.name ?: "unknown interface"} • $address" +
-            " • peers ${group.peerCount}"
+            " • peers ${group.peerCount}" + (group.frequencyMHz?.let { " • $it MHz" } ?: "")
         if (summary != lastGroup) {
             Diagnostics.log(summary)
             lastGroup = summary
@@ -319,6 +322,7 @@ internal class DirectController(
         p2p = null
         runCatching { old?.close() }
         groupActive = false
+        groupFrequencyMHz = null
         lastGroup = ""
         creating = false
         connectUntil = 0

@@ -18,6 +18,7 @@
             <TextView android:id="@+id/retry" style="@style/NetworkAction" android:text="@string/network_retry" />
             <TextView android:id="@+id/create" style="@style/NetworkAction" android:text="@string/network_create" />
             <TextView android:id="@+id/video" style="@style/NetworkAction" android:text="@string/castplus_video" />
+            <TextView android:id="@+id/playback" style="@style/NetworkAction" android:text="@string/last_playback" />
             <TextView android:id="@+id/refresh" style="@style/NetworkAction" android:text="@string/network_refresh" />
             <TextView android:id="@+id/scan" style="@style/NetworkAction" android:text="@string/network_scan" />
             <TextView android:id="@+id/pick" style="@style/NetworkAction" />

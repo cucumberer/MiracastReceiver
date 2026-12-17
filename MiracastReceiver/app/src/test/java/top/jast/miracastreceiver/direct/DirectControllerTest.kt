@@ -27,7 +27,7 @@ class DirectControllerTest {
         }, clock = { now }) { requests += it }
 
     private fun group(link: Link? = address, owner: Boolean = true) =
-        Group(owner, address.name, "test-ssid", "test-secret", 1, "192.168.77.1", link)
+        Group(owner, address.name, "test-ssid", "test-secret", 1, "192.168.77.1", link, 5180)
 
     @After fun close() = controller.close()
 
@@ -50,6 +50,8 @@ class DirectControllerTest {
         assertEquals(listOf(address), requests)
         assertTrue(controller.details.contains(address.name))
         assertTrue(controller.details.contains(address.ip))
+        assertTrue(controller.details.contains("5180 MHz"))
+        assertEquals(5180, controller.groupFrequencyMHz)
         assertFalse(Diagnostics.recent().contains("test-secret"))
         assertFalse(Diagnostics.recent().contains("test-ssid"))
         controller.togglePriority()
@@ -57,6 +59,7 @@ class DirectControllerTest {
         radio.group = null
         changed()
         assertEquals(listOf(address, null, address, null), requests)
+        assertNull(controller.groupFrequencyMHz)
         assertTrue(controller.details.isEmpty())
     }
 

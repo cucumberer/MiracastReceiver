@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="last_playback">Последний сеанс</string>
     <string name="castplus_video">Видео Cast+</string>
     <string name="castplus_resolution">Максимальное разрешение</string>
     <string name="castplus_bitrate">Целевой битрейт</string>

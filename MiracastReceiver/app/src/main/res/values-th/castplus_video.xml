@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="last_playback">การเล่นครั้งล่าสุด</string>
     <string name="castplus_video">วิดีโอ Cast+</string>
     <string name="castplus_resolution">ความละเอียดสูงสุด</string>
     <string name="castplus_bitrate">บิตเรตเป้าหมาย</string>

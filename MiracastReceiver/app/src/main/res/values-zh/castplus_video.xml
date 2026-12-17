@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="last_playback">上次播放</string>
     <string name="castplus_video">Cast+ 视频</string>
     <string name="castplus_resolution">分辨率上限</string>
     <string name="castplus_bitrate">目标码率</string>

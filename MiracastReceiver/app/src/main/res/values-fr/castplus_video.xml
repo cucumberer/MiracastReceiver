@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="last_playback">Dernière lecture</string>
     <string name="castplus_video">Vidéo Cast+</string>
     <string name="castplus_resolution">Résolution maximale</string>
     <string name="castplus_bitrate">Débit cible</string>

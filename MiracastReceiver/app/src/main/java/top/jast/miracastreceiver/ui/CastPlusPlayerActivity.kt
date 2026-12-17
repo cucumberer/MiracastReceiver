@@ -21,7 +21,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import top.jast.miracastreceiver.R
 import top.jast.miracastreceiver.castplus.CastPlusReceiver
-import top.jast.miracastreceiver.castplus.RenderedFrameRate
+import top.jast.miracastreceiver.castplus.PlaybackSummary
+import top.jast.miracastreceiver.util.Diagnostics
 import top.jast.miracastreceiver.util.applyVideoTextureTransform
 import top.jast.miracastreceiver.util.AppSettings
 import android.content.Intent
@@ -31,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 
 /** Cast+ owns this Surface; legacy mirrors and ExoPlayer cannot replace its output. */
@@ -54,7 +56,8 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
     private var rotateButtonHideJob: Job? = null
     private val showStats = MutableStateFlow(false)
     private val surfaceReady = MutableStateFlow(false)
-    private var meter: RenderedFrameRate? = null
+    private var meter: PlaybackSummary? = null
+    private val rate = MutableStateFlow<Double?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,6 +112,7 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
         })
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { measurePlayback() }
                 launch { monitorStats(stats) }
                 receiver!!.state.collect { state ->
                     if (state.session != token) { finish(); return@collect }
@@ -121,27 +125,48 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
         }
     }
 
-    private suspend fun monitorStats(view: TextView) {
-        combine(receiver!!.state, showStats, surfaceReady) { state, enabled, ready ->
-            state.takeIf { enabled && ready && it.session == token && it.status == CastPlusReceiver.Status.PLAYING }
-        }.collectLatest { state ->
-            if (state == null) return@collectLatest
-            val size = if (state.width > 0 && state.height > 0) "${state.width} × ${state.height}"
-                else getString(R.string.castplus_stream_pending)
-            val counter = RenderedFrameRate(SystemClock.elapsedRealtime())
-            meter = counter
-            view.visibility = View.VISIBLE
+    // Changing the overlay or stream size must not reset the sampling window.
+    private suspend fun measurePlayback() {
+        val session = receiver!!.playbackSummary ?: return
+        combine(receiver!!.state, surfaceReady) { state, ready ->
+            ready && state.session == token && state.status == CastPlusReceiver.Status.PLAYING
+        }.distinctUntilChanged().collectLatest { playing ->
+            if (!playing) return@collectLatest
+            var lastSave = SystemClock.elapsedRealtime()
+            val hz = root.display?.refreshRate ?: 0f
+            session.resume(lastSave)
+            meter = session
             try {
-                var rate = "—"
                 while (true) {
-                    view.text = getString(R.string.castplus_live, size, rate, state.requestedVideo.ifBlank { "—" })
                     delay(1000)
-                    counter.sample(SystemClock.elapsedRealtime())?.let { rate = String.format(Locale.US, "%.1f", it) }
+                    val now = SystemClock.elapsedRealtime()
+                    rate.value = session.sample(now)
+                    if (now - lastSave >= 10_000) {
+                        Diagnostics.savePlayback(applicationContext, session.report(now, hz))
+                        lastSave = now
+                    }
                 }
             } finally {
                 meter = null
-                view.visibility = View.GONE
+                rate.value = null
+                val now = SystemClock.elapsedRealtime()
+                session.pause(now)
+                Diagnostics.savePlayback(applicationContext, session.report(now, hz))
             }
+        }
+    }
+
+    private suspend fun monitorStats(view: TextView) {
+        combine(receiver!!.state, showStats, surfaceReady, rate) { state, enabled, ready, fps ->
+            if (!enabled || !ready || state.session != token || state.status != CastPlusReceiver.Status.PLAYING)
+                return@combine null
+            val size = if (state.width > 0 && state.height > 0) "${state.width} × ${state.height}"
+                else getString(R.string.castplus_stream_pending)
+            val rendered = fps?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
+            getString(R.string.castplus_live, size, rendered, state.requestedVideo.ifBlank { "—" })
+        }.distinctUntilChanged().collect { value ->
+            view.visibility = if (value == null) View.GONE else View.VISIBLE
+            if (value != null) view.text = value
         }
     }
 
@@ -189,7 +214,7 @@ class CastPlusPlayerActivity : AppCompatActivity(), TextureView.SurfaceTextureLi
     }
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = fitSurface()
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
-        meter?.onFrame()
+        meter?.frame(SystemClock.elapsedRealtime())
     }
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         surfaceReady.value = false

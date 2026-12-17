@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="last_playback">पिछला प्लेबैक</string>
     <string name="castplus_video">Cast+ वीडियो</string>
     <string name="castplus_resolution">अधिकतम रिज़ॉल्यूशन</string>
     <string name="castplus_bitrate">लक्ष्य बिटरेट</string>

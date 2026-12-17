@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="last_playback">최근 재생</string>
     <string name="castplus_video">Cast+ 동영상</string>
     <string name="castplus_resolution">최대 해상도</string>
     <string name="castplus_bitrate">목표 비트 전송률</string>

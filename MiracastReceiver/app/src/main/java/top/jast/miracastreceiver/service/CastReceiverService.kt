@@ -65,7 +65,7 @@ class CastReceiverService : Service() {
     override fun onCreate() {
         super.onCreate()
         ReceiverStatus.service = ReceiverStatus.Service.STARTING
-        receiver = CastPlusReceiver(this)
+        receiver = CastPlusReceiver(this) { direct.groupFrequencyMHz }
         AppSettings.observe(this, nameListener)
         createNotificationChannel()
         scope.launch {

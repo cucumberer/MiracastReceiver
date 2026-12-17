@@ -72,6 +72,7 @@ class DirectActivity : AppCompatActivity() {
         setContentView(views.root)
         views.create.setOnClickListener { networkAction { create() } }
         views.video.setOnClickListener { CastPlusVideoDialog().show(supportFragmentManager, "video") }
+        views.playback.setOnClickListener { showPlayback() }
         views.refresh.setOnClickListener { networkAction { refresh() } }
         views.scan.setOnClickListener { networkAction { scan() } }
         views.pick.setOnClickListener { choosePeer() }
@@ -163,6 +164,23 @@ class DirectActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 28 && getSystemService(LocationManager::class.java)?.isLocationEnabled == false)
             append("Location off • Peer discovery may require it")
     }.trimEnd()
+
+    private fun showPlayback() {
+        lifecycleScope.launch {
+            val summary = Diagnostics.lastPlayback(applicationContext)
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
+            AlertDialog.Builder(this@DirectActivity)
+                .setTitle(R.string.last_playback)
+                .setMessage(summary ?: "No playback saved yet. Cast a video, then stop projection.")
+                .setPositiveButton(android.R.string.ok, null)
+                .apply {
+                    if (summary != null) setNeutralButton("Clear") { _, _ ->
+                        Diagnostics.clearPlayback(applicationContext)
+                    }
+                }
+                .show()
+        }
+    }
 
     private fun showLogs() {
         lifecycleScope.launch {

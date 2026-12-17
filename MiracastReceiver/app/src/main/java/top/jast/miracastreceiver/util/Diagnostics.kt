@@ -5,6 +5,13 @@ import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import android.util.AtomicFile
+import androidx.core.util.writeText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.jast.miracastreceiver.BuildConfig
 import java.io.File
 import java.text.SimpleDateFormat
@@ -27,6 +34,29 @@ object Diagnostics {
 
     private val reports = listOf("receiver.crash", "nearby.crash")
     private fun file(context: Context, name: String) = File(context.noBackupFilesDir, name)
+
+    // Keep only the newest summary. Serialize writes, reads and deletion across activity changes.
+    private val playbackIO = Dispatchers.IO.limitedParallelism(1)
+    private val writer = CoroutineScope(SupervisorJob() + playbackIO)
+    private fun playbackFile(context: Context) = AtomicFile(file(context, "last-playback.txt"))
+
+    fun savePlayback(context: Context, summary: String) {
+        val app = context.applicationContext
+        val timestamp = System.currentTimeMillis()
+        writer.launch {
+            runCatching { playbackFile(app).writeText("${time(timestamp)}\n$summary") }
+                .onFailure { log("Could not save playback summary") }
+        }
+    }
+
+    suspend fun lastPlayback(context: Context): String? = withContext(playbackIO) {
+        runCatching { playbackFile(context).readFully().toString(Charsets.UTF_8) }.getOrNull()
+    }
+
+    fun clearPlayback(context: Context) {
+        val app = context.applicationContext
+        writer.launch { runCatching { playbackFile(app).delete() } }
+    }
 
     fun install(app: Application) {
         val previous = Thread.getDefaultUncaughtExceptionHandler() ?: return

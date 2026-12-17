@@ -29,7 +29,8 @@ internal class Peer(val name: String, val address: String, val status: Int, val 
 // Credentials never enter the event log or a data class's generated toString.
 internal class Group(
     val isGroupOwner: Boolean, val name: String?, val networkName: String?,
-    val passphrase: String?, val peerCount: Int, val ownerIp: String?, val local: Link?
+    val passphrase: String?, val peerCount: Int, val ownerIp: String?, val local: Link?,
+    val frequencyMHz: Int? = null
 )
 
 internal interface P2pRadio {
@@ -87,8 +88,9 @@ internal class P2pSession(
         val ownerIp = (info?.groupOwnerAddress as? Inet4Address)?.takeUnless { it.isAnyLocalAddress }?.hostAddress
         val name = group.getInterface()
         val link = groupLink(localLinks(), name, group.isGroupOwner, ownerIp)
+        val frequency = if (Build.VERSION.SDK_INT >= 29) group.frequency.takeIf { it > 0 } else null
         return Group(group.isGroupOwner, name, group.networkName, group.passphrase,
-            group.clientList.size, ownerIp, link)
+            group.clientList.size, ownerIp, link, frequency)
     }
 
     override suspend fun peers(): List<Peer> = query { done ->

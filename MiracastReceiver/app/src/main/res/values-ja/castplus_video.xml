@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="last_playback">前回の再生</string>
     <string name="castplus_video">Cast+ の映像</string>
     <string name="castplus_resolution">解像度の上限</string>
     <string name="castplus_bitrate">目標ビットレート</string>

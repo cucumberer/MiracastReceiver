@@ -32,7 +32,7 @@ internal fun CastPlusVideoProfile.toCapability() =
     }
 
 /** Main-thread adapter to the unmodified Huawei SDK. SDK callbacks never log PINs or device IDs. */
-class CastPlusReceiver(private val context: Context) {
+class CastPlusReceiver(private val context: Context, private val groupMHz: () -> Int? = { null }) {
     enum class Status { OFF, UNSUPPORTED, PERMISSION_REQUIRED, STARTING, READY, PAIRING,
         CONNECTING, PLAYING, PAUSED, DISCONNECTING, ERROR }
     data class Request(val token: String, val name: String, val pin: String, val accepted: Boolean = false)
@@ -60,6 +60,9 @@ class CastPlusReceiver(private val context: Context) {
     private var closing = false
     private var playbackSessionId: Long? = null
     private var displayProfile: CastPlusVideoProfile? = null
+    private var fallbackFromFps: Int? = null
+    internal var playbackSummary: PlaybackSummary? = null
+        private set
 
     /** Updates the SDK's capability cache for the next connection; does not tear down playback. */
     fun updateVideoCapability(): Boolean {
@@ -84,6 +87,7 @@ class CastPlusReceiver(private val context: Context) {
             Diagnostics.log("$label • ${profile.description}")
         }
         displayProfile = profile
+        fallbackFromFps = settings.fps.takeIf { it != profile.fps }
         return true
     }
 
@@ -198,6 +202,9 @@ class CastPlusReceiver(private val context: Context) {
             Constant.EVENT_ID_RESOLUTION_UPDATE -> if (gate.token != null && info != null) {
                 updateVideoSize(info)
             }
+            Constant.EVENT_ID_NETWORK_QUALITY -> if (gate.token != null && info != null) {
+                playbackSummary?.networkQuality(info.networkQuality)
+            }
         }
     }
 
@@ -241,6 +248,7 @@ class CastPlusReceiver(private val context: Context) {
         if (width <= 0 || height <= 0) return
         if (width == state.value.width && height == state.value.height) return
         Diagnostics.log("Cast+ stream • $width × $height")
+        playbackSummary?.streamSize(width, height)
         mutableState.value = state.value.copy(width = width, height = height)
     }
 
@@ -255,8 +263,9 @@ class CastPlusReceiver(private val context: Context) {
         val token = UUID.randomUUID().toString()
         gate.begin(token)
         // Rotation can update the next request while this session is playing.
-        mutableState.value = State(Status.CONNECTING, token, remote.deviceName.orEmpty(),
-            requestedVideo = displayProfile?.description.orEmpty())
+        val requested = displayProfile?.description.orEmpty()
+        playbackSummary = PlaybackSummary(requested, groupMHz(), fallbackFromFps)
+        mutableState.value = State(Status.CONNECTING, token, remote.deviceName.orEmpty(), requestedVideo = requested)
         updateVideoSize(info)
         try {
             val owner = PlaybackSessions.begin(context, Source.CAST_PLUS) { end(token) } ?: return
@@ -318,6 +327,7 @@ class CastPlusReceiver(private val context: Context) {
         if (owner != null) PlaybackSessions.end(owner, disconnect = false)
         gate.token?.let(gate::end)
         surface = null; device = null; pendingDevice = null; closing = false
+        playbackSummary = null
     }
     /** Keep the SDK discovery name aligned with the app's naming setting. */
     fun updateDisplayName(name: String) {
@@ -337,6 +347,7 @@ class CastPlusReceiver(private val context: Context) {
         call { client?.deinit() }
         client = null; listener = null
         displayProfile = null
+        fallbackFromFps = null
         clearSession()
         mutableState.value = State()
         if (current === this) current = null
