@@ -8,4 +8,8 @@
     <string name="usb_cancel">Annuler</string>
     <string name="usb_warning">Toute application sur cette TV peut lire les fichiers USB partagés lorsque FTP est actif. Arrêtez FTP après utilisation.</string>
     <string name="usb_help">Branchez la tablette en USB et sélectionnez Transfert de fichiers. Démarrez FTP et autorisez l’accès sur la TV. Ouvrez l’adresse dans un lecteur ou choisissez un gros fichier pour le test.</string>
+    <string name="usb_enable">Activer le démarrage USB automatique</string>
+    <string name="usb_disable">Arrêter et désactiver le démarrage automatique</string>
+    <string name="usb_auto_help">Détecter les appareils USB après le démarrage et lancer FTP en lecture seule dès que le stockage est prêt. Android peut demander l’accès USB.</string>
+    <string name="usb_start_blocked">Android a bloqué le démarrage USB. Réessayez depuis Fichiers USB.</string>
 </resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Standard still-image/MTP and vendor MTP. Check the actual interface name and USB grant at runtime. -->
+    <usb-device class="6" subclass="1" protocol="1" />
+    <usb-device class="255" subclass="255" protocol="0" />
+</resources>

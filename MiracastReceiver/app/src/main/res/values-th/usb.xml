@@ -8,4 +8,8 @@
     <string name="usb_cancel">ยกเลิก</string>
     <string name="usb_warning">เมื่อเปิด FTP ทุกแอปบนทีวีนี้จะอ่านไฟล์ USB ที่แชร์ได้ โปรดหยุด FTP หลังใช้งาน</string>
     <string name="usb_help">เชื่อมต่อแท็บเล็ตผ่าน USB แล้วเลือกโอนไฟล์ เริ่ม FTP และอนุญาตการเข้าถึงบนทีวี เปิดที่อยู่ที่แสดงในเครื่องเล่นหรือเลือกไฟล์ขนาดใหญ่เพื่อทดสอบความเร็ว</string>
+    <string name="usb_enable">เปิดการเริ่ม USB อัตโนมัติ</string>
+    <string name="usb_disable">หยุดและปิดการเริ่มอัตโนมัติ</string>
+    <string name="usb_auto_help">ตรวจหาอุปกรณ์ USB หลังเปิดทีวี แล้วเริ่ม FTP แบบอ่านอย่างเดียวเมื่อที่เก็บข้อมูลพร้อมใช้งาน Android อาจขอสิทธิ์เข้าถึง USB</string>
+    <string name="usb_start_blocked">Android บล็อกการเริ่ม USB ลองอีกครั้งจากไฟล์ USB</string>
 </resources>

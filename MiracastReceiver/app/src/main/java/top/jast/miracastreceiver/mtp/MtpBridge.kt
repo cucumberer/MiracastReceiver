@@ -7,14 +7,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import top.jast.miracastreceiver.util.Diagnostics
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.resume
 
 internal data class BridgeStatus(
     val address: String = "",
@@ -23,16 +24,18 @@ internal data class BridgeStatus(
     val scanning: Boolean = false
 )
 
-/** Owned by the receiver service. All control operations run on Main, USB I/O on workers. */
+/** Owned by UsbFtpService. All control operations run on Main, USB I/O on workers. */
 internal class MtpBridge(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val usbIo = Dispatchers.IO.limitedParallelism(1)
-    private val drives = ConcurrentHashMap<String, MtpDrive>()
+    private val drives: MutableMap<String, MtpDrive> = ConcurrentHashMap()
     val root = Directory("/") { drives.values.map { it.root }.sortedBy { it.name } }
     private var server: LoopbackFtp? = null
     val port get() = server?.port
-    private var scan: Job? = null
-    private var monitor: Job? = null
+    private val schedule = UsbAutoScan()
+    private var worker: Job? = null
+    private var automatic = false
+    private var requests = Channel<Unit>(Channel.CONFLATED)
     private val status = MutableStateFlow(BridgeStatus())
     val state: StateFlow<BridgeStatus> get() = status
 
@@ -42,47 +45,90 @@ internal class MtpBridge(private val context: Context) {
         Diagnostics.log("USB FTP • $message")
     }
 
-    fun start() {
-        if (scan?.isActive == true) return
-        scan = scope.launch {
+    /** Polling also covers boxes that omit USB broadcasts when a player is in front. */
+    fun start(auto: Boolean, manual: Boolean) {
+        automatic = auto
+        if (worker?.isActive == true) {
+            if (manual) requests.trySend(Unit)
+            return
+        }
+        val wake = Channel<Unit>(Channel.CONFLATED)
+        requests = wake
+        worker = scope.launch {
+            val manager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
+                ?: return@launch report("USB host service unavailable")
+            var force = manual
             report("Looking for USB devices…", true)
-            try {
-                val manager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
-                    ?: return@launch report("USB host service unavailable")
-                val devices = manager.deviceList.values.filter { it.mtpPort() != null }
-                if (devices.isEmpty()) return@launch report("No MTP device • Check USB data cable and File transfer")
-                val errors = mutableListOf<String>()
-                for (device in devices) {
-                    if (device.deviceName in drives.keys) continue
-                    try {
-                        if (!manager.hasPermission(device)) {
-                            report("Allow USB access on the TV", true)
-                            if (!requestAccess(manager, device)) {
-                                errors.add("USB access denied or timed out")
-                                continue
-                            }
-                        }
-                        report("Opening USB storage…", true)
-                        connect(manager, device)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        errors.add(when (e) {
-                            is UsbBusy -> "USB busy • Close other MTP apps and reconnect"
-                            is SecurityException -> "USB access denied • Reconnect and allow access"
-                            is NoStorage -> "No storage • Unlock tablet and allow file access"
-                            is NoPort -> "Cannot listen on ports 21 or 2121"
-                            else -> usbFailure(e)
-                        })
-                    }
+            while (isActive) {
+                try {
+                    refresh(manager, force)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (status.value.message != SCAN_FAILED) report(SCAN_FAILED)
                 }
-                report(errors.distinct().joinToString("\n").ifEmpty { "Ready • Use anonymous login and passive mode" })
-            } catch (_: CancellationException) {
-                // Stopped while Android was asking for permission.
-            } catch (_: Exception) {
-                report("Could not scan USB devices • Reconnect and retry")
+                if (!automatic && drives.isEmpty()) return@launch
+                force = withTimeoutOrNull(2500L) { wake.receive() } != null
             }
         }
+    }
+
+    private suspend fun refresh(manager: UsbManager, force: Boolean) {
+        val devices = withContext(Dispatchers.IO) { manager.deviceList.values.filter { it.mtpPort() != null } }
+        val attached = devices.map { it.deviceName }.toSet()
+        schedule.retain(attached)
+        val removed = drives.keys.filter { it !in attached }
+        removed.forEach { key -> drives.remove(key)?.let { release(it) } }
+        if (drives.isEmpty()) {
+            server?.close()
+            server = null
+        }
+        val changed = removed.isNotEmpty() || force || status.value.scanning
+        val errors = mutableListOf<String>()
+        var attempted = false
+        for (device in devices) {
+            val key = device.deviceName
+            if (drives.containsKey(key)) continue
+            val action = schedule.decide(key, manager.hasPermission(device),
+                SystemClock.elapsedRealtime(), automatic, force)
+            if (action == UsbAutoScan.Action.WAIT) continue
+            attempted = true
+            try {
+                if (action == UsbAutoScan.Action.ASK) {
+                    report("Allow USB access on the TV", true)
+                    if (!requestAccess(manager, device)) {
+                        errors.add("USB access denied or timed out • Scan to try again")
+                        continue
+                    }
+                }
+                report("Opening USB storage…", true)
+                connect(manager, device)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                schedule.failed(key, SystemClock.elapsedRealtime())
+                errors.add(when (e) {
+                    is UsbBusy -> "USB busy • Close other MTP apps and reconnect"
+                    is SecurityException -> "USB access denied • Reconnect and allow access"
+                    is NoStorage -> "No storage • Unlock tablet and allow file access"
+                    is NoPort -> "Cannot listen on ports 21 or 2121"
+                    else -> usbFailure(e)
+                })
+            }
+        }
+        if (changed || attempted) {
+            report(when {
+                errors.isNotEmpty() -> errors.distinct().joinToString("\n")
+                drives.isNotEmpty() -> "Ready • Use anonymous login and passive mode"
+                automatic -> "Waiting for USB • Unlock tablet and select File transfer"
+                removed.isNotEmpty() -> "USB disconnected • FTP stopped"
+                else -> "No MTP device • Check USB data cable and File transfer"
+            })
+        }
+    }
+
+    private companion object {
+        const val SCAN_FAILED = "Could not scan USB devices • Reconnect and retry"
     }
 
     private class NoStorage : Exception()
@@ -102,7 +148,7 @@ internal class MtpBridge(private val context: Context) {
                 if (needServer) {
                     listener = try {
                         LoopbackFtp(root) { message ->
-                            scope.launch { if (server != null) report(message, scan?.isActive == true) }
+                            scope.launch { if (server != null) report(message, status.value.scanning) }
                         }
                     } catch (_: Exception) { throw NoPort() }
                 }
@@ -113,27 +159,9 @@ internal class MtpBridge(private val context: Context) {
                 server = listener
                 listener = null
             }
-            if (monitor == null) monitor = scope.launch { monitorDevices(manager) }
         } finally {
             listener?.close()
             pending?.let { release(it) }
-        }
-    }
-
-    // Some TV firmwares miss USB detach broadcasts while the player is in front.
-    private suspend fun monitorDevices(manager: UsbManager) {
-        while (true) {
-            delay(2000)
-            val attached = withContext(Dispatchers.IO) {
-                runCatching { manager.deviceList }.getOrNull()
-            } ?: continue
-            val removed = drives.keys.filter { it !in attached }
-            removed.forEach { key -> drives.remove(key)?.let { release(it) } }
-            if (drives.isEmpty() && scan?.isActive != true) {
-                stop("USB disconnected • FTP stopped")
-                return
-            }
-            if (removed.isNotEmpty()) report("USB device disconnected", scan?.isActive == true)
         }
     }
 
@@ -152,7 +180,11 @@ internal class MtpBridge(private val context: Context) {
             ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
             try {
                 manager.requestPermission(device, callback)
-                done.await()
+                while (!done.isCompleted) {
+                    if (withTimeoutOrNull(1000L) { done.await() } != null) break
+                    if (!manager.deviceList.containsKey(device.deviceName)) return@withTimeoutOrNull false
+                    if (manager.hasPermission(device)) return@withTimeoutOrNull true
+                }
                 // Ignore intent extras. Verify the grant with the service for this exact device.
                 manager.hasPermission(device)
             } finally {
@@ -166,9 +198,10 @@ internal class MtpBridge(private val context: Context) {
     }
 
     fun stop(message: String = "FTP stopped") {
-        scan?.cancel()
-        monitor?.cancel()
-        monitor = null
+        worker?.cancel()
+        worker = null
+        automatic = false
+        schedule.clear()
         server?.close()
         server = null
         drives.values.forEach { release(it) }

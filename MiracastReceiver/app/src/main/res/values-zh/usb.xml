@@ -8,4 +8,8 @@
     <string name="usb_cancel">取消</string>
     <string name="usb_warning">启用 FTP 后，本电视上的所有应用都可读取共享的 USB 文件。使用完毕后请停止 FTP。</string>
     <string name="usb_help">通过 USB 连接平板并选择文件传输。启动 FTP 并在电视上允许访问。在播放器中打开显示的地址，或选择一个大文件进行速度测试。</string>
+    <string name="usb_enable">启用 USB 自动启动</string>
+    <string name="usb_disable">停止并关闭自动启动</string>
+    <string name="usb_auto_help">开机后监测 USB 设备，存储就绪时自动启动只读 FTP。Android 可能仍会请求 USB 访问权限。</string>
+    <string name="usb_start_blocked">Android 已阻止 USB 启动。请在 USB 文件中重试。</string>
 </resources>

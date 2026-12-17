@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
+import android.view.View
 import android.text.format.Formatter
 import android.view.WindowManager
 import androidx.appcompat.app.AlertDialog
@@ -15,19 +16,22 @@ import kotlinx.coroutines.*
 import top.jast.miracastreceiver.R
 import top.jast.miracastreceiver.databinding.ActivityMtpBinding
 import top.jast.miracastreceiver.mtp.*
-import top.jast.miracastreceiver.service.CastReceiverService
+import top.jast.miracastreceiver.service.UsbFtpService
+import top.jast.miracastreceiver.util.AppSettings
 import top.jast.miracastreceiver.util.Diagnostics
 
 class MtpActivity : AppCompatActivity() {
     private lateinit var views: ActivityMtpBinding
     private var bound = false
     private var bridge: MtpBridge? = null
+    private var controls: UsbFtpService.Controls? = null
     private var watch: Job? = null
     private var task: Job? = null
     private var picker: AlertDialog? = null
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            val usb = (binder as CastReceiverService.Controls).usb
+            controls = binder as UsbFtpService.Controls
+            val usb = binder.usb
             bridge = usb
             watch?.cancel()
             watch = lifecycleScope.launch { usb.state.collect { render(it) } }
@@ -35,7 +39,7 @@ class MtpActivity : AppCompatActivity() {
 
         override fun onServiceDisconnected(name: ComponentName) {
             disconnect()
-            render(BridgeStatus(message = "Receiver service unavailable • Reopen USB files"))
+            render(BridgeStatus(message = "USB service unavailable • Reopen USB files"))
         }
     }
 
@@ -45,13 +49,16 @@ class MtpActivity : AppCompatActivity() {
         views = ActivityMtpBinding.inflate(layoutInflater)
         setContentView(views.root)
         views.start.setOnClickListener {
-            if (task?.isActive != true) bridge?.start()
+            if (task?.isActive != true && bridge?.state?.value?.scanning != true &&
+                !UsbFtpService.request(this, manual = true)) {
+                views.status.setText(R.string.usb_start_blocked)
+            }
         }
-        views.stop.setOnClickListener {
-            cancelTest()
-            bridge?.stop()
-            views.result.setText(R.string.usb_help)
+        views.autoStart.setOnClickListener {
+            if (AppSettings.usbAutoStart(this) == true) stopSharing()
+            else confirmUsbAutoStart { updateAutoStart() }
         }
+        views.stop.setOnClickListener { stopSharing() }
         views.test.setOnClickListener {
             val usb = bridge ?: return@setOnClickListener
             when {
@@ -65,8 +72,10 @@ class MtpActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        bound = bindService(Intent(this, CastReceiverService::class.java), connection, Context.BIND_AUTO_CREATE)
-        if (!bound) render(BridgeStatus(message = "Receiver service unavailable"))
+        updateAutoStart()
+        bound = bindService(Intent(this, UsbFtpService::class.java), connection, Context.BIND_AUTO_CREATE)
+        if (!bound) render(BridgeStatus(message = "USB service unavailable"))
+        if (AppSettings.usbAutoStart(this) == true) UsbFtpService.request(this)
     }
 
     override fun onStop() {
@@ -78,11 +87,32 @@ class MtpActivity : AppCompatActivity() {
 
     private fun disconnect() {
         watch?.cancel()
+        controls = null
         bridge = null
         cancelTest()
     }
 
+    private fun stopSharing() {
+        cancelTest()
+        val service = controls
+        if (service != null) {
+            service.stop()
+        } else {
+            AppSettings.setUsbAutoStart(this, false)
+            stopService(Intent(this, UsbFtpService::class.java))
+        }
+        updateAutoStart()
+        views.result.setText(R.string.usb_help)
+    }
+
+    private fun updateAutoStart() {
+        val enabled = AppSettings.usbAutoStart(this) == true
+        views.autoStart.setText(if (enabled) R.string.usb_disable else R.string.usb_enable)
+        views.stop.visibility = if (enabled) View.GONE else View.VISIBLE
+    }
+
     private fun render(state: BridgeStatus) {
+        updateAutoStart()
         views.address.text = state.address.ifEmpty { "FTP off" }
         views.status.text = state.message
         views.devices.text = state.devices.joinToString("\n")

@@ -24,6 +24,7 @@
                 android:textSize="21sp"
                 android:textStyle="bold" />
             <TextView android:id="@+id/start" style="@style/NetworkAction" android:text="@string/usb_start" />
+            <TextView android:id="@+id/auto_start" style="@style/NetworkAction" android:text="@string/usb_enable" />
             <TextView android:id="@+id/test" style="@style/NetworkAction" android:text="@string/usb_test" />
             <TextView android:id="@+id/stop" style="@style/NetworkAction" android:text="@string/usb_stop" />
             <TextView

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import top.jast.miracastreceiver.service.CastReceiverService
+import top.jast.miracastreceiver.service.UsbFtpService
 import top.jast.miracastreceiver.util.AppSettings
 import timber.log.Timber
 
@@ -31,8 +32,11 @@ class BootReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
         if (action !in BOOT_ACTIONS) return
 
+        // Check USB before the separate Cast+ boot preference. Never launch either UI here.
+        UsbFtpService.request(context)
+
         if (!AppSettings.isAutoStartOnBoot(context)) {
-            Timber.i("Boot received ($action) but auto-start is disabled")
+            Timber.i("Boot received ($action) but Cast+ auto-start is disabled")
             return
         }
 

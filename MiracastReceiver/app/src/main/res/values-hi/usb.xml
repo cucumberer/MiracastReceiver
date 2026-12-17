@@ -8,4 +8,8 @@
     <string name="usb_cancel">रद्द करें</string>
     <string name="usb_warning">FTP चालू रहने पर इस टीवी का कोई भी ऐप साझा की गई USB फ़ाइलें पढ़ सकता है। काम पूरा होने पर FTP बंद करें।</string>
     <string name="usb_help">टैबलेट को USB से जोड़ें और फ़ाइल ट्रांसफ़र चुनें। FTP चालू करें और टीवी पर अनुमति दें। प्लेयर में दिखाया गया पता खोलें या गति जाँचने के लिए बड़ी फ़ाइल चुनें।</string>
+    <string name="usb_enable">USB अपने आप शुरू करें</string>
+    <string name="usb_disable">रोकें और ऑटोस्टार्ट बंद करें</string>
+    <string name="usb_auto_help">टीवी चालू होने पर USB डिवाइस खोजें और स्टोरेज तैयार होते ही केवल पढ़ने के लिए FTP शुरू करें। Android USB ऐक्सेस की अनुमति माँग सकता है।</string>
+    <string name="usb_start_blocked">Android ने USB शुरू होने से रोक दिया। USB फ़ाइलों से फिर कोशिश करें।</string>
 </resources>

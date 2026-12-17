@@ -8,4 +8,8 @@
     <string name="usb_cancel">Cancel</string>
     <string name="usb_warning">Any app on this TV can read shared USB files while FTP is on. Stop FTP when finished.</string>
     <string name="usb_help">Connect the tablet by USB and select File transfer. Start FTP and allow access on the TV. Open the displayed address in a player or choose a large file for the speed test.</string>
+    <string name="usb_enable">Enable USB auto-start</string>
+    <string name="usb_disable">Stop and disable auto-start</string>
+    <string name="usb_auto_help">Watch for USB devices after boot and automatically start read-only FTP when storage is ready. Android may still ask for USB access.</string>
+    <string name="usb_start_blocked">Android blocked USB startup. Try again from USB files.</string>
 </resources>

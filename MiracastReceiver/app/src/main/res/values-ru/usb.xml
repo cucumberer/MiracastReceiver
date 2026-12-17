@@ -8,4 +8,8 @@
     <string name="usb_cancel">Отмена</string>
     <string name="usb_warning">Пока FTP включён, любое приложение на телевизоре может читать общие файлы USB. Остановите FTP после просмотра.</string>
     <string name="usb_help">Подключите планшет по USB и выберите передачу файлов. Запустите FTP и разрешите доступ на телевизоре. Откройте указанный адрес в плеере или выберите большой файл для теста.</string>
+    <string name="usb_enable">Включить автозапуск USB</string>
+    <string name="usb_disable">Остановить и отключить автозапуск</string>
+    <string name="usb_auto_help">После загрузки телевизор будет ждать USB-устройства и запускать FTP только для чтения, когда хранилище станет доступно. Android может запросить доступ к USB.</string>
+    <string name="usb_start_blocked">Android заблокировал запуск USB. Повторите попытку в разделе «Файлы USB».</string>
 </resources>

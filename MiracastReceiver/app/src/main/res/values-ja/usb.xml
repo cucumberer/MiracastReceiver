@@ -8,4 +8,8 @@
     <string name="usb_cancel">キャンセル</string>
     <string name="usb_warning">FTP が有効な間、このテレビのすべてのアプリが共有 USB ファイルを読み取れます。使用後は FTP を停止してください。</string>
     <string name="usb_help">USB でタブレットを接続し、ファイル転送を選択します。FTP を開始し、テレビでアクセスを許可します。プレーヤーで表示されたアドレスを開くか、大きなファイルを選んで速度を測定します。</string>
+    <string name="usb_enable">USB 自動起動を有効にする</string>
+    <string name="usb_disable">停止して自動起動を無効にする</string>
+    <string name="usb_auto_help">電源投入後に USB 機器を検出し、ストレージが使えるようになると読み取り専用 FTP を自動で開始します。Android が USB へのアクセス許可を求める場合があります。</string>
+    <string name="usb_start_blocked">Android が USB の起動をブロックしました。USB ファイルからもう一度お試しください。</string>
 </resources>

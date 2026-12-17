@@ -83,6 +83,24 @@
 
         <activity android:name=".ui.DirectActivity" android:exported="false" />
         <activity android:name=".ui.MtpActivity" android:exported="false" />
+        <activity
+            android:name=".ui.UsbAttachActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Leanback.Dialog"
+            android:label="@string/usb_files"
+            android:excludeFromRecents="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/mtp_devices" />
+        </activity>
+
+        <service
+            android:name=".service.UsbFtpService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <!-- 投屏播放 Activity -->
         <activity

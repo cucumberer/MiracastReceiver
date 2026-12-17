@@ -92,11 +92,20 @@ object AppSettings {
 
     private const val PREFS_NAME = "miracast_settings"
     private const val KEY_AUTO_START_ON_BOOT = "auto_start_on_boot"
+    private const val KEY_USB_AUTO = "usb_ftp_auto_start"
     private const val KEY_LANGUAGE = "language"
     private const val KEY_RETURN_TO_APP_AFTER_CAST = "return_to_app_after_cast"
 
     fun isAutoStartOnBoot(context: Context): Boolean =
         prefs(context).getBoolean(KEY_AUTO_START_ON_BOOT, false)
+
+    // Null means the user has not yet made a choice in the USB attachment dialog.
+    fun usbAutoStart(context: Context): Boolean? =
+        prefs(context).let { if (it.contains(KEY_USB_AUTO)) it.getBoolean(KEY_USB_AUTO, false) else null }
+
+    fun setUsbAutoStart(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_USB_AUTO, enabled).apply()
+    }
 
     fun setAutoStartOnBoot(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_START_ON_BOOT, enabled).apply()

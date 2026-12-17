@@ -1,8 +1,10 @@
 package top.jast.miracastreceiver.mtp
 
 import java.io.Closeable
+import java.net.ConnectException
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -51,7 +53,40 @@ class LoopbackFtpTest {
                 bytes
             }
         }
+        fun expectClosed() {
+            socket.soTimeout = 1000
+            try {
+                assertNull(reader.readLine())
+            } catch (_: SocketException) {
+                // Reset and EOF both indicate that the control connection was closed.
+            }
+        }
         override fun close() = socket.close()
+    }
+
+    private fun assertListenerClosed(port: Int) {
+        // The JVM may finish closing a descriptor as its blocked accept() unwinds.
+        // Even a connection in that window must receive zero bytes, then be refused.
+        val deadline = System.nanoTime() + 1_000_000_000L
+        do {
+            val peer = try {
+                Socket(localhost, port)
+            } catch (_: ConnectException) {
+                return
+            } catch (_: SocketException) {
+                // A reset can arrive during connect. Still require a final refusal.
+                continue
+            }
+            peer.use {
+                it.soTimeout = 1000
+                try {
+                    assertEquals(-1, it.getInputStream().read())
+                } catch (_: SocketException) {
+                    // Closed with a reset.
+                }
+            }
+        } while (System.nanoTime() < deadline)
+        fail("FTP listener still accepts connections after shutdown")
     }
 
     @Test fun browsesMultipleDevicesUtf8AndLargeFilesReadOnly() {
@@ -107,7 +142,9 @@ class LoopbackFtpTest {
                 val port = client.expect(229, "EPSV").substringAfter("(|||").substringBefore('|').toInt()
                 client.expect(150, "RETR $movie")
                 ftp.close()
-                assertThrows(java.io.IOException::class.java) { Socket(localhost, port).close() }
+                client.expectClosed()
+                assertListenerClosed(port)
+                assertListenerClosed(ftp.port)
             }
         }
     }
@@ -121,7 +158,7 @@ class LoopbackFtpTest {
             assertNotEquals(occupied.localPort, bound)
             assertEquals("ftp://127.0.0.1:$bound/", ftp.address)
             ftp.close()
-            assertThrows(java.io.IOException::class.java) { Socket(localhost, bound).close() }
+            assertListenerClosed(bound)
         }
     }
 }

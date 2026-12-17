@@ -65,5 +65,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "CastPlus Only - Build ${GITHUB_RUN_NUMBER}" \
-            --notes "Cast+ receiver with optional Wi-Fi Direct and a read-only USB MTP to localhost FTP bridge. Choose USB files to start FTP or run the speed test. Large-file seeking depends on device support. No Miracast advertisement. Debug signed." \
+            --notes "USB files can start independently of Cast+ on boot and USB attachment. Select Enable USB auto-start once in the TV USB prompt or USB files screen. Android may ask for USB permission again. Read-only FTP is accessible to other apps on this TV only. Large-file seeking depends on device support. No Miracast advertisement. Debug signed." \
             --prerelease
