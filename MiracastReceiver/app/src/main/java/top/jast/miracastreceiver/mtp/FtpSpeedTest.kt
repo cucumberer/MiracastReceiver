@@ -22,41 +22,58 @@ internal fun testSpeed(
 ): SpeedResult {
     require(size > 0 && '\r' !in path && '\n' !in path)
     val buffer = ByteArray(64 * 1024)
-    fun socket(p: Int) = Socket().apply {
-        soTimeout = 30_000
-        connect(InetSocketAddress(localhost, p), 3000)
-    }
-    fun sample(offset: Long, length: Long): Pair<Long, Long> = socket(port).use { control ->
-        val replies = control.getInputStream().bufferedReader()
-        fun expect(code: Int, command: String? = null): String {
-            if (command != null) control.getOutputStream().write((command + "\r\n").toByteArray())
-            val line = replies.readLine() ?: throw EOFException()
-            if (!line.startsWith("$code ")) throw IOException("FTP request failed")
-            return line
+    fun sample(offset: Long, length: Long): Pair<Long, Long> {
+        var step = "control connect"
+        var total = 0L
+        fun Socket.open(p: Int) {
+            soTimeout = 30_000
+            connect(InetSocketAddress(localhost, p), 3000)
         }
-        expect(220)
-        expect(331, "USER anonymous")
-        expect(230, "PASS ")
-        expect(200, "TYPE I")
-        val passive = expect(229, "EPSV").substringAfter("(|||").substringBefore('|').toInt()
-        socket(passive).use { data ->
-            data.setSoLinger(true, 0)
-            if (offset > 0) expect(350, "REST $offset")
-            val start = System.nanoTime()
-            expect(150, "RETR $path")
-            val input = data.getInputStream()
-            var total = 0L
-            var firstByte = 0L
-            while (total < length) {
-                if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                val n = input.read(buffer, 0, minOf(length - total, buffer.size.toLong()).toInt())
-                if (n <= 0) throw EOFException()
-                if (total == 0L) firstByte = System.nanoTime() - start
-                total += n
+        try {
+            return Socket().use { control ->
+                control.open(port)
+                val replies = control.getInputStream().bufferedReader()
+                fun expect(stage: String, code: Int, command: String? = null): String {
+                    step = stage
+                    if (command != null) control.getOutputStream().write((command + "\r\n").toByteArray())
+                    val line = replies.readLine() ?: throw EOFException()
+                    if (!line.startsWith("$code ")) {
+                        val actual = line.take(3).toIntOrNull() ?: throw UsbIssue("Invalid FTP reply")
+                        throw UsbIssue("FTP $actual • expected $code")
+                    }
+                    return line
+                }
+                expect("greeting", 220)
+                expect("login", 331, "USER anonymous")
+                expect("authentication", 230, "PASS ")
+                expect("binary mode", 200, "TYPE I")
+                val passive = expect("passive mode", 229, "EPSV").substringAfter("(|||").substringBefore('|').toInt()
+                Socket().use { data ->
+                    step = "data connect"
+                    data.open(passive)
+                    data.setSoLinger(true, 0)
+                    if (offset > 0) expect("seek", 350, "REST $offset")
+                    val start = System.nanoTime()
+                    expect("open file", 150, "RETR $path")
+                    step = "data"
+                    val input = data.getInputStream()
+                    var firstByte = 0L
+                    while (total < length) {
+                        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                        val n = input.read(buffer, 0, minOf(length - total, buffer.size.toLong()).toInt())
+                        if (n <= 0) throw EOFException()
+                        if (total == 0L) firstByte = System.nanoTime() - start
+                        total += n
+                    }
+                    val elapsed = System.nanoTime() - start
+                    if (offset + total == size) expect("completion", 226)
+                    elapsed to firstByte
+                }
             }
-            val elapsed = System.nanoTime() - start
-            if (offset + total == size) expect(226)
-            elapsed to firstByte
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (e: Exception) {
+            throw UsbIssue("$step @$offset • $total/$length bytes • ${usbFailure(e)}", e)
         }
     }
 

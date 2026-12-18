@@ -12,4 +12,7 @@
     <string name="usb_disable">Остановить и отключить автозапуск</string>
     <string name="usb_auto_help">После загрузки телевизор будет ждать USB-устройства и запускать FTP только для чтения, когда хранилище станет доступно. Android может запросить доступ к USB.</string>
     <string name="usb_start_blocked">Android заблокировал запуск USB. Повторите попытку в разделе «Файлы USB».</string>
+    <string name="usb_log">Журнал USB</string>
+    <string name="usb_log_clear">Очистить журнал</string>
+    <string name="usb_log_empty">Событий USB пока нет.</string>
 </resources>

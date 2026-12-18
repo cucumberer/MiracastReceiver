@@ -12,4 +12,7 @@
     <string name="usb_disable">Arrêter et désactiver le démarrage automatique</string>
     <string name="usb_auto_help">Détecter les appareils USB après le démarrage et lancer FTP en lecture seule dès que le stockage est prêt. Android peut demander l’accès USB.</string>
     <string name="usb_start_blocked">Android a bloqué le démarrage USB. Réessayez depuis Fichiers USB.</string>
+    <string name="usb_log">Journal USB</string>
+    <string name="usb_log_clear">Effacer</string>
+    <string name="usb_log_empty">Aucun événement USB.</string>
 </resources>

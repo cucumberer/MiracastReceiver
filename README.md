@@ -36,6 +36,12 @@ For manual use, a speed test or player setup, follow these steps.
 
 If a device is busy, close other MTP clients, unplug and reconnect, and start again. The tablet must support partial reads for streaming. Files over 4 GiB require a reliable 64-bit size and 64-bit reads. Seek support also depends on the player using FTP resume.
 
+### USB troubleshooting
+
+For a failed speed test or player transfer, open **USB files → USB log**. The snapshot stays still while you read it. Use the remote to scroll. Photograph the first line marked **!** from the failed attempt along with nearby entries. A speed test that ends early can have a more specific FTP or MTP error next to it. A player closing a connection while seeking is normal.
+
+The log keeps the latest 48 events privately on the TV across restarts. Choose **Clear log** to start a fresh test. Paths, filenames and USB identifiers are omitted. Long folder and file names with spaces and square brackets work as listed. For manually entered URLs, spaces and brackets may also be written as `%20`, `%5B` and `%5D`.
+
 ## Upstream documentation
 
 The original multi-protocol project documentation follows. Its feature list, download links and root instructions apply to upstream.

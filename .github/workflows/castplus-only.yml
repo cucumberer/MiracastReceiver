@@ -65,5 +65,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "CastPlus Only - Build ${GITHUB_RUN_NUMBER}" \
-            --notes "USB files can start independently of Cast+ on boot and USB attachment. Select Enable USB auto-start once in the TV USB prompt or USB files screen. Android may ask for USB permission again. Read-only FTP is accessible to other apps on this TV only. Large-file seeking depends on device support. No Miracast advertisement. Debug signed." \
+            --notes "USB files now has a persistent USB log for speed tests and player access. FTP accepts literal and URL-escaped spaces and brackets in folder and file names. Read-only FTP is accessible to other apps on this TV only. USB auto-start is optional. Large-file seeking depends on device support. No Miracast advertisement. Debug signed." \
             --prerelease

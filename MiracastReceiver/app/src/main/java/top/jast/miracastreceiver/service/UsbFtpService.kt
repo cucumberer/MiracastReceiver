@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import top.jast.miracastreceiver.R
 import top.jast.miracastreceiver.mtp.MtpBridge
+import top.jast.miracastreceiver.mtp.usbFailure
 import top.jast.miracastreceiver.ui.MtpActivity
 import top.jast.miracastreceiver.util.AppSettings
 import top.jast.miracastreceiver.util.Diagnostics
@@ -59,8 +60,8 @@ class UsbFtpService : Service() {
         try {
             val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
             ServiceCompat.startForeground(this, ID, notification(auto), type)
-        } catch (_: Exception) {
-            Diagnostics.log("USB FTP • Android blocked foreground service")
+        } catch (e: Exception) {
+            Diagnostics.usb(this, "Foreground service blocked • ${usbFailure(e)}", failure = true)
             stopSelfResult(startId)
             return START_NOT_STICKY
         }
@@ -129,8 +130,8 @@ class UsbFtpService : Service() {
                 if (manual) intent.action = MANUAL
                 ContextCompat.startForegroundService(context, intent)
                 true
-            } catch (_: Exception) {
-                Diagnostics.log("USB FTP • Android blocked service start")
+            } catch (e: Exception) {
+                Diagnostics.usb(context, "Service start blocked • ${usbFailure(e)}", failure = true)
                 false
             }
         }

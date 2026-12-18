@@ -12,4 +12,7 @@
     <string name="usb_disable">停止並停用自動啟動</string>
     <string name="usb_auto_help">開機後偵測 USB 裝置，儲存空間就緒時自動啟動唯讀 FTP。Android 仍可能要求 USB 存取權限。</string>
     <string name="usb_start_blocked">Android 已阻止 USB 啟動。請在 USB 檔案中重試。</string>
+    <string name="usb_log">USB 記錄</string>
+    <string name="usb_log_clear">清除記錄</string>
+    <string name="usb_log_empty">暫無 USB 事件。</string>
 </resources>

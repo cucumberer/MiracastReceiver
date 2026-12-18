@@ -12,4 +12,7 @@
     <string name="usb_disable">停止して自動起動を無効にする</string>
     <string name="usb_auto_help">電源投入後に USB 機器を検出し、ストレージが使えるようになると読み取り専用 FTP を自動で開始します。Android が USB へのアクセス許可を求める場合があります。</string>
     <string name="usb_start_blocked">Android が USB の起動をブロックしました。USB ファイルからもう一度お試しください。</string>
+    <string name="usb_log">USB ログ</string>
+    <string name="usb_log_clear">ログを消去</string>
+    <string name="usb_log_empty">USB イベントはまだありません。</string>
 </resources>

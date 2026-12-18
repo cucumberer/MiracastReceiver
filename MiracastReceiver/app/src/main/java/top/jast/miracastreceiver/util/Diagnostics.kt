@@ -10,6 +10,7 @@ import androidx.core.util.writeText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.jast.miracastreceiver.BuildConfig
@@ -38,6 +39,55 @@ object Diagnostics {
     // Keep only the newest summary. Serialize writes, reads and deletion across activity changes.
     private val playbackIO = Dispatchers.IO.limitedParallelism(1)
     private val writer = CoroutineScope(SupervisorJob() + playbackIO)
+
+    // USB errors can occur while only the player and foreground service are visible.
+    // Confine history and disk access to the serial writer, including reads and Clear.
+    private val usbEvents = ArrayDeque<String>()
+    private var usbLoaded = false
+    private var usbPending = false
+    private fun usbFile(context: Context) = AtomicFile(file(context, "usb-history.txt"))
+
+    private fun loadUsb(context: Context) {
+        if (usbLoaded) return
+        usbLoaded = true
+        runCatching {
+            usbFile(context).openRead().bufferedReader().useLines { lines ->
+                lines.take(48).forEach { usbEvents.addLast(it.take(320)) }
+            }
+        }
+    }
+
+    internal fun usb(context: Context, event: String, failure: Boolean = false, trace: Boolean = false) {
+        val app = context.applicationContext
+        val entry = event.replace('\n', ' ').take(290)
+        if (!trace) log("USB • $entry")
+        val timestamp = System.currentTimeMillis()
+        writer.launch {
+            loadUsb(app)
+            usbEvents.addFirst("${if (failure) "! " else ""}${time(timestamp)}  $entry")
+            while (usbEvents.size > 48) usbEvents.removeLast()
+            // A player may open and abandon many connections when seeking.
+            if (usbPending) return@launch
+            usbPending = true
+            delay(500)
+            usbPending = false
+            if (usbEvents.isNotEmpty()) runCatching {
+                usbFile(app).writeText(usbEvents.joinToString("\n"))
+            }.onFailure { log("Could not save USB log") }
+        }
+    }
+
+    internal suspend fun usbLog(context: Context): String = withContext(playbackIO) {
+        loadUsb(context)
+        usbEvents.joinToString("\n")
+    }
+
+    internal suspend fun clearUsb(context: Context) = withContext(playbackIO) {
+        usbLoaded = true
+        usbEvents.clear()
+        usbFile(context).delete()
+    }
+
     private fun playbackFile(context: Context) = AtomicFile(file(context, "last-playback.txt"))
 
     fun savePlayback(context: Context, summary: String) {

@@ -12,4 +12,7 @@
     <string name="usb_disable">Detener y desactivar inicio automático</string>
     <string name="usb_auto_help">Detecta dispositivos USB tras el arranque e inicia FTP de solo lectura al disponer del almacenamiento. Android puede pedir permiso de acceso USB.</string>
     <string name="usb_start_blocked">Android bloqueó el inicio de USB. Inténtalo de nuevo desde Archivos USB.</string>
+    <string name="usb_log">Registro USB</string>
+    <string name="usb_log_clear">Borrar registro</string>
+    <string name="usb_log_empty">Aún no hay eventos USB.</string>
 </resources>

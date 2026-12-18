@@ -39,10 +39,10 @@ internal class MtpBridge(private val context: Context) {
     private val status = MutableStateFlow(BridgeStatus())
     val state: StateFlow<BridgeStatus> get() = status
 
-    private fun report(message: String, scanning: Boolean = false) {
+    private fun report(message: String, scanning: Boolean = false, failure: Boolean = false) {
         status.value = BridgeStatus(server?.address.orEmpty(),
             drives.values.map { "${it.root.name}   •   ${it.capability}" }.sorted(), message, scanning)
-        Diagnostics.log("USB FTP • $message")
+        Diagnostics.usb(context, message, failure)
     }
 
     /** Polling also covers boxes that omit USB broadcasts when a player is in front. */
@@ -56,7 +56,7 @@ internal class MtpBridge(private val context: Context) {
         requests = wake
         worker = scope.launch {
             val manager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
-                ?: return@launch report("USB host service unavailable")
+                ?: return@launch report("USB host service unavailable", failure = true)
             var force = manual
             report("Looking for USB devices…", true)
             while (isActive) {
@@ -64,8 +64,9 @@ internal class MtpBridge(private val context: Context) {
                     refresh(manager, force)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
-                    if (status.value.message != SCAN_FAILED) report(SCAN_FAILED)
+                } catch (e: Exception) {
+                    val error = "$SCAN_FAILED • ${usbFailure(e)}"
+                    if (status.value.message != error) report(error, failure = true)
                 }
                 if (!automatic && drives.isEmpty()) return@launch
                 force = withTimeoutOrNull(2500L) { wake.receive() } != null
@@ -112,7 +113,7 @@ internal class MtpBridge(private val context: Context) {
                     is SecurityException -> "USB access denied • Reconnect and allow access"
                     is NoStorage -> "No storage • Unlock tablet and allow file access"
                     is NoPort -> "Cannot listen on ports 21 or 2121"
-                    else -> usbFailure(e)
+                    else -> "Opening device • ${usbFailure(e)}"
                 })
             }
         }
@@ -123,7 +124,7 @@ internal class MtpBridge(private val context: Context) {
                 automatic -> "Waiting for USB • Unlock tablet and select File transfer"
                 removed.isNotEmpty() -> "USB disconnected • FTP stopped"
                 else -> "No MTP device • Check USB data cable and File transfer"
-            })
+            }, failure = errors.isNotEmpty())
         }
     }
 
@@ -143,12 +144,17 @@ internal class MtpBridge(private val context: Context) {
             withContext(usbIo) {
                 val drive = openDrive(manager, device, used)
                 pending = drive
-                if (drive.root.list().isEmpty()) throw NoStorage()
+                val stores = drive.root.list().size
+                if (stores == 0) throw NoStorage()
+                Diagnostics.usb(context, "Storage count $stores • ${drive.diagnostics} • block $BLOCK")
                 ensureActive()
                 if (needServer) {
                     listener = try {
-                        LoopbackFtp(root) { message ->
-                            scope.launch { if (server != null) report(message, status.value.scanning) }
+                        LoopbackFtp(root, trace = { Diagnostics.usb(context, it, trace = true) }) { message ->
+                            Diagnostics.usb(context, message, failure = true)
+                            scope.launch {
+                                if (server != null) status.value = status.value.copy(message = message)
+                            }
                         }
                     } catch (_: Exception) { throw NoPort() }
                 }
@@ -157,6 +163,7 @@ internal class MtpBridge(private val context: Context) {
             pending = null
             if (listener != null) {
                 server = listener
+                Diagnostics.usb(context, "FTP listening • port ${server?.port}")
                 listener = null
             }
         } finally {
@@ -198,6 +205,7 @@ internal class MtpBridge(private val context: Context) {
     }
 
     fun stop(message: String = "FTP stopped") {
+        if (worker == null && server == null && drives.isEmpty()) return
         worker?.cancel()
         worker = null
         automatic = false

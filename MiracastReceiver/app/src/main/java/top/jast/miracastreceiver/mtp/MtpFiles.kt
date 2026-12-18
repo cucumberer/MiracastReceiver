@@ -1,6 +1,6 @@
 package top.jast.miracastreceiver.mtp
 
-import java.io.IOException
+import java.net.URLDecoder
 import java.security.MessageDigest
 
 internal fun isMtpInterface(type: Int, subclass: Int, protocol: Int, name: String?) =
@@ -23,11 +23,15 @@ internal class RemoteFile(
     private val fetch: (Long, ByteArray, Int) -> Int
 ) : Item(name) {
     fun read(offset: Long, buffer: ByteArray): Int {
-        if (size == null || problem != null || offset !in 0..size) throw IOException("Unavailable range")
+        if (size == null || problem != null || offset !in 0..size) throw UsbIssue("Unavailable range @$offset")
         val request = minOf(buffer.size.toLong(), size - offset).toInt()
         if (request == 0) return 0
-        val count = fetch(offset, buffer, request)
-        if (count !in 1..request) throw IOException("Incomplete USB read")
+        val count = try {
+            fetch(offset, buffer, request)
+        } catch (e: Exception) {
+            throw UsbIssue("Read @$offset +$request • ${usbFailure(e)}", e)
+        }
+        if (count !in 1..request) throw UsbIssue("Read @$offset • received $count/$request bytes")
         return count
     }
 }
@@ -47,18 +51,39 @@ internal fun resolvePath(cwd: List<String>, path: String): List<String> {
         "", "." -> Unit
         ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
         else -> {
-            if (parts.size >= 128) throw IOException("Path too long")
+            if (parts.size >= 128) throw UsbIssue("Path too long")
             parts.add(part)
         }
     }
     return parts
 }
 
-internal fun Directory.find(path: List<String>): Item? {
+/** Some players forward URL escapes to FTP. Decode a single component only after
+ * literal lookup fails. Never turn escaped data into navigation or separators. */
+private fun decodedName(part: String): String? {
+    if ('%' !in part) return null
+    val name = try {
+        // URLDecoder follows HTML forms. A literal plus in an FTP path is a plus.
+        URLDecoder.decode(part.replace("+", "%2B"), "UTF-8")
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    if (name == "." || name == ".." || name.any {
+            it == '/' || it == '\\' || it == '\uFFFD' || it.isISOControl()
+        }) return null
+    return name
+}
+
+internal fun Directory.find(path: List<String>, canonical: MutableList<String>? = null): Item? {
     var item: Item = this
     for (part in path) {
         val dir = item as? Directory ?: return null
-        item = dir.list().firstOrNull { it.name == part } ?: return null
+        val children = dir.list()
+        item = children.firstOrNull { it.name == part } ?: run {
+            val decoded = decodedName(part) ?: return null
+            children.firstOrNull { it.name == decoded } ?: return null
+        }
+        canonical?.add(item.name)
     }
     return item
 }

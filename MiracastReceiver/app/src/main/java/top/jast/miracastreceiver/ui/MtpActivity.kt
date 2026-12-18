@@ -59,15 +59,38 @@ class MtpActivity : AppCompatActivity() {
             else confirmUsbAutoStart { updateAutoStart() }
         }
         views.stop.setOnClickListener { stopSharing() }
+        views.usbLog.setOnClickListener { showUsbLog() }
         views.test.setOnClickListener {
             val usb = bridge ?: return@setOnClickListener
             when {
                 task?.isActive == true -> cancelTest()
-                usb.port == null -> views.result.text = "Start FTP before choosing a test file."
+                usb.port == null -> showFailure("Speed test • Start FTP before choosing a test file.")
                 else -> browse(listOf(usb.root))
             }
         }
         views.start.requestFocus()
+    }
+
+    private fun showUsbLog() {
+        lifecycleScope.launch {
+            val recent = Diagnostics.usbLog(applicationContext)
+            if (isFinishing || isDestroyed) return@launch
+            // Freeze the snapshot so the owner can read or photograph it during retries.
+            val dialog = AlertDialog.Builder(this@MtpActivity)
+                .setTitle(R.string.usb_log)
+                .setMessage(recent.ifEmpty { getString(R.string.usb_log_empty) })
+                .setPositiveButton(android.R.string.ok, null)
+                .setNeutralButton(R.string.usb_log_clear) { _, _ ->
+                    lifecycleScope.launch { Diagnostics.clearUsb(applicationContext) }
+                }.show()
+            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT)
+        }
+    }
+
+    private fun showFailure(message: String) {
+        views.result.text = message
+        Diagnostics.usb(applicationContext, message, failure = true)
     }
 
     override fun onStart() {
@@ -131,7 +154,7 @@ class MtpActivity : AppCompatActivity() {
         }
     }
 
-    private fun work(block: suspend () -> Unit) {
+    private fun work(stage: String, block: suspend () -> Unit) {
         views.test.setText(R.string.usb_cancel)
         task = lifecycleScope.launch {
             try {
@@ -139,11 +162,7 @@ class MtpActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val error = usbFailure(e)
-                if (isActive) {
-                    views.result.text = error
-                    Diagnostics.log("USB test • $error")
-                }
+                if (isActive) showFailure("$stage • ${usbFailure(e)}")
             } finally {
                 if (isActive) views.test.setText(R.string.usb_test)
             }
@@ -153,9 +172,10 @@ class MtpActivity : AppCompatActivity() {
     private fun browse(stack: List<Directory>) {
         val port = bridge?.port ?: return
         val path = stack.drop(1).joinToString("/") { it.name }
-        work {
+        work("Browse depth ${stack.size - 1}") {
             views.result.text = "Reading USB folder…"
             val items = runInterruptible(Dispatchers.IO) { stack.last().list() }
+            Diagnostics.usb(applicationContext, "Browse depth ${stack.size - 1} • ${items.size} items", trace = true)
             val labels = items.map {
                 when (it) {
                     is Directory -> "${it.name}  /"
@@ -186,18 +206,20 @@ class MtpActivity : AppCompatActivity() {
     private fun measure(file: RemoteFile, path: String, port: Int) {
         val size = file.size
         if (size == null || size == 0L || file.problem != null) {
-            views.result.text = file.problem ?: "Choose a non-empty file"
+            showFailure("Speed test • " + (file.problem ?: "Choose a non-empty file"))
             return
         }
-        work {
+        work("Speed test") {
+            Diagnostics.usb(applicationContext, "Speed test • $size bytes • port $port")
             val owner = currentCoroutineContext()
             val result = runInterruptible(Dispatchers.IO) {
                 testSpeed(port, path, size) { progress ->
+                    Diagnostics.usb(applicationContext, progress, trace = true)
                     views.result.post { if (owner.isActive) views.result.text = progress }
                 }
             }
             views.result.text = result.summary()
-            Diagnostics.log("USB FTP test • " + result.summary().replace('\n', ' '))
+            Diagnostics.usb(applicationContext, "Speed test • " + result.summary())
         }
     }
 }

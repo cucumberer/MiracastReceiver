@@ -9,6 +9,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -21,6 +22,7 @@ internal const val BLOCK = 1024 * 1024
 internal class LoopbackFtp(
     private val root: Directory,
     ports: List<Int> = listOf(21, 2121),
+    private val trace: (String) -> Unit = {},
     private val onError: (String) -> Unit = {}
 ) : Closeable {
     private val server = ports.firstNotNullOfOrNull {
@@ -29,6 +31,7 @@ internal class LoopbackFtp(
     val port = server.localPort
     val address get() = if (port == 21) "ftp://127.0.0.1/" else "ftp://127.0.0.1:$port/"
     private val sessions = java.util.Collections.newSetFromMap(ConcurrentHashMap<Session, Boolean>())
+    private val sequence = AtomicInteger()
 
     init {
         thread(name = "MTP FTP", isDaemon = true) {
@@ -37,6 +40,7 @@ internal class LoopbackFtp(
                     val host = server.accept()
                     val session = Session(host)
                     if (host.inetAddress != localhost || sessions.size >= 6) {
+                        trace("FTP connection refused • ${sessions.size} active")
                         host.close()
                         continue
                     }
@@ -45,15 +49,15 @@ internal class LoopbackFtp(
                     thread(name = "MTP client", isDaemon = true) {
                         try {
                             session.serve()
-                        } catch (_: IOException) {
-                            // The player can close either socket while seeking.
+                        } catch (e: IOException) {
+                            if (!host.isClosed) trace("FTP control • ${usbFailure(e)}")
                         } finally {
                             session.close()
                             sessions.remove(session)
                         }
                     }
-                } catch (_: IOException) {
-                    if (!server.isClosed) onError("Could not accept FTP connection")
+                } catch (e: IOException) {
+                    if (!server.isClosed) onError("FTP accept • ${usbFailure(e)}")
                     break
                 }
             }
@@ -66,6 +70,7 @@ internal class LoopbackFtp(
     }
 
     private inner class Session(private val control: Socket) : Closeable {
+        private val tag = "FTP #${sequence.incrementAndGet()}"
         @Volatile private var passive: ServerSocket? = null
         @Volatile private var transfer: Socket? = null
         private var cwd = emptyList<String>()
@@ -80,6 +85,8 @@ internal class LoopbackFtp(
         }
 
         private fun reply(message: String) {
+            // Replies may contain paths. Only retain numeric rejection codes.
+            if (message.startsWith('5') || message.startsWith("425")) trace("$tag • reply ${message.take(3)}")
             control.getOutputStream().write((message + "\r\n").toByteArray())
         }
 
@@ -111,7 +118,8 @@ internal class LoopbackFtp(
                     }
                 } catch (e: Exception) {
                     if (control.isClosed) return
-                    onError(usbFailure(e))
+                    if (e is SocketException) throw e
+                    onError("$tag lookup • ${usbFailure(e)}")
                     reply("550 Cannot access USB item")
                 }
             }
@@ -123,8 +131,9 @@ internal class LoopbackFtp(
                 "TYPE", "STRU", "MODE" -> reply("200 OK")
                 "CWD", "XCWD", "CDUP", "XCUP" -> {
                     val path = resolvePath(cwd, if (verb.endsWith("UP")) ".." else arg)
-                    if (root.find(path) !is Directory) return reply("550 Unknown folder")
-                    cwd = path
+                    val canonical = mutableListOf<String>()
+                    if (root.find(path, canonical) !is Directory) return reply("550 Unknown folder")
+                    cwd = canonical
                     reply("250 Folder changed")
                 }
                 "SIZE" -> {
@@ -155,7 +164,7 @@ internal class LoopbackFtp(
                     val path = if (verb == "LIST" && arg.startsWith("-")) arg.substringAfter(' ', "") else arg
                     val item = root.find(resolvePath(cwd, path)) ?: return reply("550 Unknown item")
                     val children = if (item is Directory) item.list() else listOf(item)
-                    send { out ->
+                    send("listing") { out ->
                         val writer = out.bufferedWriter(Charsets.UTF_8)
                         for (child in children) writer.write(child.listing(verb) + "\r\n")
                         writer.flush()
@@ -164,22 +173,29 @@ internal class LoopbackFtp(
                 "RETR" -> {
                     val offset = restart
                     restart = 0
-                    val file = root.find(resolvePath(cwd, arg)) as? RemoteFile ?: return reply("550 Unknown file")
+                    val file = root.find(resolvePath(cwd, arg)) as? RemoteFile
+                    if (file == null) {
+                        trace("$tag • file not found • ${arg.length} chars • percent sign ${'%' in arg}")
+                        return reply("550 Unknown file")
+                    }
                     if (file.problem != null || file.size == null) {
-                        onError(file.problem ?: "Size unavailable")
+                        onError("$tag • ${file.problem ?: "Size unavailable"}")
                         return reply("550 File cannot be streamed")
                     }
+                    trace("$tag • file @$offset of ${file.size}")
                     if (offset > file.size) return reply("551 Offset past end")
-                    send { out -> stream(file, offset, out) }
+                    send("file @$offset") { out -> stream(file, offset, out) }
                 }
                 "ABOR" -> { passive?.close(); passive = null; restart = 0; reply("225 No transfer") }
                 else -> reply("502 Read-only passive FTP")
             }
         }
 
-        private fun send(block: (OutputStream) -> Unit) {
+        private fun send(label: String, block: (OutputStream) -> Unit) {
             val listener = passive ?: return reply("425 Use passive mode")
             reply("150 Opening data connection")
+            val start = System.nanoTime()
+            fun elapsed() = "${(System.nanoTime() - start) / 1_000_000}ms"
             try {
                 listener.use {
                     val socket = it.accept()
@@ -190,8 +206,15 @@ internal class LoopbackFtp(
                     }
                 }
                 reply("226 Transfer complete")
+                trace("$tag $label complete • ${elapsed()}")
             } catch (e: Exception) {
-                if (e !is SocketException && !control.isClosed) onError(usbFailure(e))
+                if (control.isClosed) return
+                when {
+                    transfer == null -> onError("$tag data connect • ${usbFailure(e)} • ${elapsed()}")
+                    // Players close the socket to seek. The speed test also stops at its sample limit.
+                    e is SocketException -> trace("$tag $label • client closed • ${elapsed()}")
+                    else -> onError("$tag $label • ${usbFailure(e)}")
+                }
                 if (!control.isClosed) reply("426 Data connection closed")
             } finally {
                 passive = null
@@ -199,11 +222,6 @@ internal class LoopbackFtp(
             }
         }
     }
-}
-
-internal fun usbFailure(e: Exception): String = when (e) {
-    is MtpError -> "MTP error 0x${e.code.toString(16)} • Unlock tablet and reconnect"
-    else -> "USB read failed • Check cable and reselect File transfer"
 }
 
 private fun BufferedReader.command(): String? {
@@ -215,7 +233,7 @@ private fun BufferedReader.command(): String? {
             else -> line.append(c.toChar())
         }
     }
-    throw IOException("FTP command too long")
+    throw UsbIssue("FTP command too long")
 }
 
 private fun Item.listing(verb: String): String {

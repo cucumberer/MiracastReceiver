@@ -135,6 +135,45 @@ class LoopbackFtpTest {
         }
     }
 
+    @Test fun nestedBracketsSpacesAndEncodedUrlsWorkWithLargeSeeks() {
+        fun urlPart(name: String) = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20").replace("%2B", "+")
+        val folder = "[Group] " + "Long folder name  ".repeat(12) + "[Season 1]"
+        val title = "[字幕] " + "Long episode name ".repeat(11) + "[1080p][x264 10bit] [A+B].mkv"
+        val file = RemoteFile(title, size) { offset, bytes, count ->
+            for (i in 0 until count) bytes[i] = ((offset + i) % 251).toByte()
+            count
+        }
+        val top = Directory("/") { listOf(Directory(folder) { listOf(file) }) }
+        val escaped = urlPart(title)
+        LoopbackFtp(top, listOf(0)).use { ftp ->
+            Client(ftp.port).use { client ->
+                client.login()
+                assertTrue(String(client.get("LIST")).endsWith("$folder\r\n"))
+                client.expect(250, "CWD " + urlPart(folder))
+                assertEquals("257 \"/$folder\"", client.expect(257, "PWD"))
+                assertEquals("$title\r\n", String(client.get("NLST")))
+                for (path in listOf(title, escaped, "/$folder/$title", "/"+urlPart(folder)+"/$escaped")) {
+                    assertEquals("213 $size", client.expect(213, "SIZE $path"))
+                    val beyond = boundary + 7
+                    client.expect(350, "REST $beyond")
+                    assertArrayEquals(ByteArray(108) { ((beyond + it) % 251).toByte() }, client.get("RETR $path"))
+                }
+            }
+            assertTrue(testSpeed(ftp.port, "/$folder/$title", size).largeSeek)
+        }
+    }
+
+    @Test fun literalNamesTakePriorityAndEscapesCannotChangeDirectories() {
+        val names = listOf("a b", "a%20b", "a+b", "[test]", "x%y", "safe", "other")
+        val top = Directory("/") { names.map { Directory(it) { emptyList() } } }
+        for (name in names) assertEquals(name, top.find(listOf(name))?.name)
+        assertEquals("a%20b", top.find(listOf("a%2520b"))?.name)
+        assertEquals("[test]", top.find(listOf("%5Btest%5d"))?.name)
+        for (invalid in listOf("%255Btest%255D", "%", "%GG", "%2e%2e", "safe%2f..%2fother", "x%00y", "%FF")) {
+            assertNull(top.find(listOf(invalid)))
+        }
+    }
+
     @Test fun stoppingWithPendingPassiveTransferClosesBothSockets() {
         LoopbackFtp(root, listOf(0)).use { ftp ->
             Client(ftp.port).use { client ->

@@ -12,4 +12,7 @@
     <string name="usb_disable">Stop and disable auto-start</string>
     <string name="usb_auto_help">Watch for USB devices after boot and automatically start read-only FTP when storage is ready. Android may still ask for USB access.</string>
     <string name="usb_start_blocked">Android blocked USB startup. Try again from USB files.</string>
+    <string name="usb_log">USB log</string>
+    <string name="usb_log_clear">Clear log</string>
+    <string name="usb_log_empty">No USB events yet.</string>
 </resources>

@@ -12,4 +12,7 @@
     <string name="usb_disable">रोकें और ऑटोस्टार्ट बंद करें</string>
     <string name="usb_auto_help">टीवी चालू होने पर USB डिवाइस खोजें और स्टोरेज तैयार होते ही केवल पढ़ने के लिए FTP शुरू करें। Android USB ऐक्सेस की अनुमति माँग सकता है।</string>
     <string name="usb_start_blocked">Android ने USB शुरू होने से रोक दिया। USB फ़ाइलों से फिर कोशिश करें।</string>
+    <string name="usb_log">USB लॉग</string>
+    <string name="usb_log_clear">लॉग मिटाएँ</string>
+    <string name="usb_log_empty">अभी कोई USB इवेंट नहीं है।</string>
 </resources>

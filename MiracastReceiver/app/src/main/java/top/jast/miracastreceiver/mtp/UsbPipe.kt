@@ -23,8 +23,8 @@ private class UsbPipe(
     override val packetSize = input.maxPacketSize
 
     override fun write(command: ByteArray) {
-        if (connection.bulkTransfer(output, command, command.size, 5000) != command.size)
-            throw IOException("USB command failed")
+        val n = connection.bulkTransfer(output, command, command.size, 5000)
+        if (n != command.size) throw UsbIssue("USB command sent $n/${command.size}")
     }
 
     override fun read(bytes: ByteArray, offset: Int, count: Int): Int {
@@ -42,11 +42,11 @@ private class UsbPipe(
 }
 
 internal fun openDrive(manager: UsbManager, device: UsbDevice, used: Set<String>): MtpDrive {
-    val port = device.mtpPort() ?: throw IOException("No MTP interface")
+    val port = device.mtpPort() ?: throw UsbIssue("No MTP interface")
     val endpoints = (0 until port.endpointCount).map { port.getEndpoint(it) }
     fun bulk(direction: Int) = endpoints.firstOrNull {
         it.type == UsbConstants.USB_ENDPOINT_XFER_BULK && it.direction == direction && it.maxPacketSize >= 32
-    } ?: throw IOException("No bulk endpoint")
+    } ?: throw UsbIssue("No USB bulk endpoint")
     val input = bulk(UsbConstants.USB_DIR_IN)
     val output = bulk(UsbConstants.USB_DIR_OUT)
     val serial = runCatching { device.serialNumber }.getOrNull()

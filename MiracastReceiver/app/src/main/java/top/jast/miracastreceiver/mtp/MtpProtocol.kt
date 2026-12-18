@@ -1,7 +1,6 @@
 package top.jast.miracastreceiver.mtp
 
 import java.io.Closeable
-import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -10,8 +9,6 @@ internal interface BulkPipe : Closeable {
     fun write(command: ByteArray)
     fun read(bytes: ByteArray, offset: Int, count: Int): Int
 }
-
-internal class MtpError(val code: Int) : IOException("MTP 0x${code.toString(16)}")
 
 internal fun ByteArray.littleEndian(): ByteBuffer = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
 internal fun ByteBuffer.u16() = short.toInt() and 0xffff
@@ -33,7 +30,9 @@ internal class MtpProtocol(private val pipe: BulkPipe) : Closeable {
     private var nextId = 0
     private var opened = false
     private var broken = false
+    private var firstFault: String? = null
     private val first = ByteArray(pipe.packetSize)
+    val packetSize get() = first.size
     private var payloadLength = 0
 
     fun open(): Set<Int> {
@@ -44,7 +43,7 @@ internal class MtpProtocol(private val pipe: BulkPipe) : Closeable {
         info.mtpString()
         info.u16()
         val count = info.int
-        if (count !in 0..info.remaining() / 2) throw IOException("Invalid operation count")
+        if (count !in 0..info.remaining() / 2) throw UsbIssue("Invalid operation count")
         return (0 until count).mapTo(mutableSetOf()) { info.u16() }
     }
 
@@ -56,7 +55,7 @@ internal class MtpProtocol(private val pipe: BulkPipe) : Closeable {
         if (extended) {
             exchange(PARTIAL64, intArrayOf(handle, offset.toInt(), (offset ushr 32).toInt(), count), bytes, count)
         } else {
-            if (offset > 0xffffffffL) throw IOException("64-bit MTP reads unavailable")
+            if (offset > 0xffffffffL) throw UsbIssue("64-bit MTP reads unavailable")
             exchange(PARTIAL, intArrayOf(handle, offset.toInt(), count), bytes, count)
         }
         return payloadLength
@@ -68,7 +67,22 @@ internal class MtpProtocol(private val pipe: BulkPipe) : Closeable {
     private fun exchange(
         op: Int, args: IntArray, destination: ByteArray? = null, maxLength: Int = 16 * 1024 * 1024
     ): ByteArray {
-        if (broken) throw IOException("USB session closed")
+        if (broken) throw UsbIssue(firstFault?.let { "Session lost after $it" } ?: "USB session closed")
+        val start = System.nanoTime()
+        try {
+            return transaction(op, args, destination, maxLength)
+        } catch (e: MtpError) {
+            // A valid error response completes the transaction and leaves the session usable.
+            throw e
+        } catch (e: Exception) {
+            val ms = (System.nanoTime() - start) / 1_000_000
+            val detail = "MTP ${hex(op)} • ${usbFailure(e)} • ${ms}ms"
+            if (broken) firstFault = detail
+            throw UsbIssue(detail, e)
+        }
+    }
+
+    private fun transaction(op: Int, args: IntArray, destination: ByteArray?, maxLength: Int): ByteArray {
         val id = nextId++
         val command = ByteArray(12 + args.size * 4)
         val out = command.littleEndian()
@@ -79,38 +93,40 @@ internal class MtpProtocol(private val pipe: BulkPipe) : Closeable {
         var data: ByteArray? = null
         payloadLength = 0
         while (true) {
-            val received = receive(first, 0, first.size)
-            if (received < 12) throw IOException("Short MTP header")
+            val received = receive(first, 0, first.size, if (data == null) "header" else "response")
+            if (received < 12) throw UsbIssue("Short header $received/12")
             val header = first.littleEndian()
             val length = header.u32() - 12
             val type = header.u16()
             val code = header.u16()
-            if (header.int != id || length < received - 12) throw IOException("Invalid MTP frame")
+            if (header.int != id) throw UsbIssue("Transaction mismatch")
+            if (length < received - 12) throw UsbIssue("Frame length $length < ${received - 12}")
             if (type == 3) {
-                if (length != (received - 12).toLong()) throw IOException("Invalid MTP response")
+                if (length != (received - 12).toLong()) throw UsbIssue("Short response ${received - 12}/$length")
                 broken = false
-                if (code != OK) throw MtpError(code)
-                if (data == null && op != OPEN_SESSION && op != CLOSE_SESSION) throw IOException("No MTP data")
+                if (code != OK) throw MtpError(code, op)
+                if (data == null && op != OPEN_SESSION && op != CLOSE_SESSION) throw UsbIssue("Missing data phase")
                 return data ?: byteArrayOf()
             }
-            if (type != 2 || code != op || data != null || length > maxLength) throw IOException("Invalid MTP data")
+            if (type != 2 || code != op || data != null) throw UsbIssue("Unexpected data header")
+            if (length > maxLength) throw UsbIssue("Data length $length exceeds $maxLength")
             payloadLength = length.toInt()
             data = destination ?: ByteArray(payloadLength)
             first.copyInto(data, 0, 12, received)
             var copied = received - 12
             while (copied < payloadLength) {
-                copied += receive(data, copied, payloadLength - copied)
+                copied += receive(data, copied, payloadLength - copied, "payload")
             }
         }
     }
 
-    private fun receive(bytes: ByteArray, offset: Int, count: Int): Int {
+    private fun receive(bytes: ByteArray, offset: Int, count: Int, phase: String): Int {
         repeat(3) {
             val n = pipe.read(bytes, offset, count)
-            if (n !in 0..count) throw IOException("USB transfer failed")
+            if (n !in 0..count) throw UsbIssue("USB $phase result=$n at $offset/${offset + count}")
             if (n > 0) return n
         }
-        throw IOException("Empty USB transfer")
+        throw UsbIssue("USB $phase empty 3 times at $offset/${offset + count}")
     }
 
     @Synchronized override fun close() {

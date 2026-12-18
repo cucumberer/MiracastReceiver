@@ -11,7 +11,8 @@ class MtpDriveTest {
 
     /** Scripted Android responder with one storage, a directory and an MKV. */
     private class Tablet(
-        val size: Long, val supports64: Boolean = true, val sizeProperty: Boolean = true
+        val size: Long, val supports64: Boolean = true, val sizeProperty: Boolean = true,
+        val folder: String = "Movies", val movie: String = "字幕 test.mkv"
     ) : BulkPipe {
         override val packetSize = 64
         val offsets = mutableListOf<Long>()
@@ -33,7 +34,7 @@ class MtpDriveTest {
             assertEquals(1, c.u16())
             val op = c.u16()
             val id = c.int
-            val data = ByteArray(256).littleEndian()
+            val data = ByteArray(1024).littleEndian()
             var status = 0x2001
             when (op) {
                 0x1002 -> { assertEquals(0, id); assertEquals(1, c.int) }
@@ -58,7 +59,7 @@ class MtpDriveTest {
                     data.putInt(123).putShort(if (dir) 0x3001 else 0x3000).putShort(0)
                     data.putInt(if (dir) 0 else size.coerceAtMost(0xffffffffL).toInt())
                     data.position(52)
-                    data.text(if (dir) "Movies" else "字幕 test.mkv")
+                    data.text(if (dir) folder else movie)
                 }
                 0x9803 -> {
                     assertEquals(2, c.int)
@@ -103,6 +104,24 @@ class MtpDriveTest {
 
     private fun MtpDrive.movie() = root.find(listOf("Tablet", "Movies", "字幕 test.mkv")) as RemoteFile
 
+    @Test fun longMtpNamesSurviveSplitMetadataAndRealFtpSpeedTest() {
+        // MTP strings contain a single-byte UTF-16 unit count including the final NUL.
+        val folder = "[Series]  ".padEnd(243, 'A') + " [Season 1]"
+        val movie = "[字幕] Long episode  ".padEnd(242, 'B') + " [1080p].mkv"
+        assertEquals(254, folder.length)
+        assertEquals(254, movie.length)
+        val tablet = Tablet(4096, folder = folder, movie = movie)
+        MtpDrive("MTP_12345678", MtpProtocol(tablet)).use { drive ->
+            val root = Directory("/") { listOf(drive.root) }
+            val path = "/MTP_12345678/Tablet/$folder/$movie"
+            val item = root.find(resolvePath(emptyList(), path)) as RemoteFile
+            assertEquals(movie, item.name)
+            LoopbackFtp(root, listOf(0)).use {
+                assertEquals(tablet.size, testSpeed(it.port, path, tablet.size).count)
+            }
+        }
+    }
+
     @Test fun objectSizeAndPartialReadsUseBothWordsAndRespectEndOfFile() {
         val tablet = Tablet(boundary + 987)
         MtpDrive("MTP_12345678", MtpProtocol(tablet)).use {
@@ -131,6 +150,7 @@ class MtpDriveTest {
             MtpDrive("MTP", MtpProtocol(tablet)).use {
                 val file = it.movie()
                 assertNotNull(file.problem)
+                if (!tablet.sizeProperty) assertTrue(file.problem!!.contains("0x9803 • response 0x2005"))
                 assertThrows(IOException::class.java) { file.read(0, ByteArray(5)) }
                 assertTrue(tablet.offsets.isEmpty())
             }

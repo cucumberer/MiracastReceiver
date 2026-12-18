@@ -12,4 +12,7 @@
     <string name="usb_disable">停止并关闭自动启动</string>
     <string name="usb_auto_help">开机后监测 USB 设备，存储就绪时自动启动只读 FTP。Android 可能仍会请求 USB 访问权限。</string>
     <string name="usb_start_blocked">Android 已阻止 USB 启动。请在 USB 文件中重试。</string>
+    <string name="usb_log">USB 日志</string>
+    <string name="usb_log_clear">清空日志</string>
+    <string name="usb_log_empty">暂无 USB 事件。</string>
 </resources>

@@ -12,4 +12,7 @@
     <string name="usb_disable">หยุดและปิดการเริ่มอัตโนมัติ</string>
     <string name="usb_auto_help">ตรวจหาอุปกรณ์ USB หลังเปิดทีวี แล้วเริ่ม FTP แบบอ่านอย่างเดียวเมื่อที่เก็บข้อมูลพร้อมใช้งาน Android อาจขอสิทธิ์เข้าถึง USB</string>
     <string name="usb_start_blocked">Android บล็อกการเริ่ม USB ลองอีกครั้งจากไฟล์ USB</string>
+    <string name="usb_log">บันทึก USB</string>
+    <string name="usb_log_clear">ล้างบันทึก</string>
+    <string name="usb_log_empty">ยังไม่มีเหตุการณ์ USB</string>
 </resources>
